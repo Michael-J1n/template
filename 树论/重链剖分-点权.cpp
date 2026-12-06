@@ -91,7 +91,7 @@ struct HLD {
  * for (queries):
  *  if ("update", pos, val):
  *      tr.set(hld.dfn[pos], val);
- *  if ("query", l, r):
+ *  if ("query", x, y):
  *      auto vec = hld.path(x, y);
  *      int tot = 0;
  *      for (auto& [l, r] : vec) tot += tr.query(l, r);

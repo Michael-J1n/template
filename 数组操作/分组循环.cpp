@@ -15,12 +15,8 @@ int numGroups(vector<int>& nums) {
         return cur == prv;
     };
     while (i < n) {
-        if (!check1(nums[i])) {
-            ++i;
-            continue;
-        }
-        start = i;
-        ++i;
+        if (!check1(nums[i])) { ++i; continue; }
+        start = i, ++i;
         while (i < n && check2(nums[i], nums[i - 1])) ++i;
         // valid subarr: [start, i - 1]
         res = max(res, i - start);
@@ -39,10 +35,7 @@ int numGroups(const string& nums) {
         return cur == prv;
     };
     while (i < n) {
-        if (!check1(nums[i])) {
-            ++i;
-            continue;
-        }
+        if (!check1(nums[i])) { ++i; continue; }
         start = i, ++i;
         while (i < n && check2(nums[i], nums[i - 1])) ++i;
         // valid substr: [start, i - 1]

@@ -55,3 +55,53 @@ struct ST2D {
         return f(a, b);
     }
 };
+
+
+/** 
+ * 注意：这个空间 nmlognlogm 可能会被某些题卡 MLE，可以换成下面这个二维线段树
+ * 空间 nm，缺点是查询需要 lognlogm 时间
+*/
+template<class T>
+struct Seg2D {
+    int n = 0, m = 0;
+    vector<T> st;
+    T f(const T& x, const T& y) const {
+        return min(x, y);
+    }
+    T inf() const { return numeric_limits<T>::max(); }
+    size_t id(int i, int j) const { return size_t(i) * (m << 1) + j; }
+    ST2D() = default;
+    ST2D(const vector<vector<T>>& a) {
+        n = a.size();
+        m = n ? a[0].size() : 0;
+        if (!n || !m) return;
+        st.assign(4ULL * n * m, inf());
+        for (int i = 0; i < n; ++i) {
+            for (int j = 0; j < m; ++j) st[id(i + n, j + m)] = a[i][j];
+            for (int j = m - 1; j > 0; --j) st[id(i + n, j)] = f(st[id(i + n, j << 1)], st[id(i + n, j << 1 | 1)]);
+        }
+        for (int i = n - 1; i > 0; --i) {
+            for (int j = 1; j < (m << 1); ++j) st[id(i, j)] = f(st[id(i << 1, j)], st[id(i << 1 | 1, j)]);
+        }
+    }
+    T get(int i, int l, int r) const {
+        T res = inf();
+        for (l += m, r += m + 1; l < r; l >>= 1, r >>= 1) {
+            if (l & 1) res = f(res, st[id(i, l++)]);
+            if (r & 1) res = f(res, st[id(i, --r)]);
+        }
+        return res;
+    }
+    T query(int x1, int y1, int x2, int y2) const {
+        if (!n || !m) return inf();
+        x1 = max(x1, 0), y1 = max(y1, 0);
+        x2 = min(x2, n - 1), y2 = min(y2, m - 1);
+        if (x1 > x2 || y1 > y2) return inf();
+        T res = inf();
+        for (int l = x1 + n, r = x2 + n + 1; l < r; l >>= 1, r >>= 1) {
+            if (l & 1) res = f(res, get(l++, y1, y2));
+            if (r & 1) res = f(res, get(--r, y1, y2));
+        }
+        return res;
+    }
+};

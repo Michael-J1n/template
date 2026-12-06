@@ -11,7 +11,7 @@ long long rnd(long long l, long long r) {   // [l, r]
     uniform_int_distribution<long long> dist(l, r);
     return dist(rng);
 }
-long long qpow(long long a, long long b, long long p) {
+long long qpow128(long long a, long long b, long long p) {
     long long res = 1;
     while (b) {
         if (b & 1) res = (__int128_t)res * a % p;
@@ -27,7 +27,7 @@ bool check(long long n) {
     for (auto& p : prims) {
         if (n == p) return true;
         if (p % n == 0) continue;
-        long long x = qpow(p, d, n);
+        long long x = qpow128(p, d, n);
         if (x == 1 || x == n - 1) continue;
         bool flag = false;
         for (long long i = 1; i < s; ++i) {

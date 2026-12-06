@@ -22,10 +22,9 @@ int exgcd(int a, int b, int& x, int& y) {
 /**
  * 求解 ax + by = c 的第 k 组解
  * */
-pair<int, int> solve(int a, int b, int c, int k) {
+pair<int, int> solve1(int a, int b, int c, int k) {
 	if (c % gcd(a, b) != 0 || (a == 0 && b == 0 && c != 0)) return {INT_MAX, INT_MAX};  // 无解的情况
 	if (a == 0 && b == 0 && c == 0) return {1, 1};
-
 	int x, y;
 	int g = exgcd(a, b, x, y);
 	if (g < 0) g *= -1, x *= -1, y *= -1;

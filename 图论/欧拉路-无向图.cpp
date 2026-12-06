@@ -20,43 +20,34 @@ using namespace std;
 vector<int> eulerPathUndirected(const vector<vector<int>>& g, int st = 0) {
     int n = g.size(), odd = 0;
     if (st < 0 || st >= n) return {};
-    bool hasEdge = false;
+    bool has_edge = false;
     for (int i = 0; i < n; ++i) {
         if (g[i].size() & 1) ++odd;
-        if (!g[i].empty()) hasEdge = true;
+        if (!g[i].empty()) has_edge = true;
     }
     if (odd != 0 && odd != 2) return {};
-    if (!hasEdge) return {st};
-    if (g[st].empty()) return {};
-    if (odd == 2 && !(g[st].size() & 1)) return {};
+    if (!has_edge) return {st};
+    if (g[st].empty() || (odd == 2 && !(g[st].size() & 1))) return {};
     int m = 0;
     vector<vector<array<int, 2>>> ng(n);
     for (int i = 0; i < n; ++i) ng[i].reserve(g[i].size());
     for (int u = 0; u < n; ++u) {
         for (auto& v : g[u]) {
             if (u > v) continue;
-            ng[u].push_back({v, m});
-            ng[v].push_back({u, m});
+            ng[u].push_back({v, m}), ng[v].push_back({u, m});
             ++m;
         }
     }
     vector<char> vis(m);
-    vector<int> stk;
-    stk.reserve(m + 1);
-    stk.push_back(st);
-    vector<int> res(m + 1);
+    vector<int> stk, res(m + 1); stk.reserve(m + 1); stk.push_back(st);
     int p = m;
     while (!stk.empty()) {
         int u = stk.back();
         while (!ng[u].empty() && vis[ng[u].back()[1]]) ng[u].pop_back();
-        if (ng[u].empty()) {
-            res[p--] = u;
-            stk.pop_back();
-        } else {
-            auto [v, id] = ng[u].back();
-            ng[u].pop_back();
-            vis[id] = 1;
-            stk.push_back(v);
+        if (ng[u].empty()) res[p--] = u, stk.pop_back();
+        else {
+            auto [v, id] = ng[u].back(); ng[u].pop_back();
+            vis[id] = 1; stk.push_back(v);
         }
     }
     if (p != -1) return {};
@@ -67,44 +58,35 @@ vector<int> eulerPathUndirected(const vector<vector<int>>& g, int st = 0) {
 vector<int> eulerPathUndirected2(const vector<vector<int>>& g, int st = 0) {
     int n = g.size(), odd = 0;
     if (st < 0 || st >= n) return {};
-    bool hasEdge = false;
+    bool has_edge = false;
     for (int i = 0; i < n; ++i) {
         if (g[i].size() & 1) ++odd;
-        if (!g[i].empty()) hasEdge = true;
+        if (!g[i].empty()) has_edge = true;
     }
     if (odd != 0 && odd != 2) return {};
-    if (!hasEdge) return {st};
-    if (g[st].empty()) return {};
-    if (odd == 2 && !(g[st].size() & 1)) return {};
+    if (!has_edge) return {st};
+    if (g[st].empty() || (odd == 2 && !(g[st].size() & 1))) return {};
     int m = 0;
     vector<vector<array<int, 2>>> ng(n);
     for (int i = 0; i < n; ++i) ng[i].reserve(g[i].size());
     for (int u = 0; u < n; ++u) {
         for (auto& v : g[u]) {
             if (u > v) continue;
-            ng[u].push_back({v, m});
-            ng[v].push_back({u, m});
+            ng[u].push_back({v, m}), ng[v].push_back({u, m});
             ++m;
         }
     }
     for (auto& e : ng) ranges::sort(e, greater<>());
     vector<char> vis(m);
-    vector<int> stk;
-    stk.reserve(m + 1);
-    stk.push_back(st);
-    vector<int> res(m + 1);
+    vector<int> stk, res(m + 1); stk.reserve(m + 1); stk.push_back(st);
     int p = m;
     while (!stk.empty()) {
         int u = stk.back();
         while (!ng[u].empty() && vis[ng[u].back()[1]]) ng[u].pop_back();
-        if (ng[u].empty()) {
-            res[p--] = u;
-            stk.pop_back();
-        } else {
-            auto [v, id] = ng[u].back();
-            ng[u].pop_back();
-            vis[id] = 1;
-            stk.push_back(v);
+        if (ng[u].empty()) res[p--] = u, stk.pop_back();
+        else {
+            auto [v, id] = ng[u].back(); ng[u].pop_back();
+            vis[id] = 1; stk.push_back(v);
         }
     }
     if (p != -1) return {};
@@ -123,14 +105,14 @@ vector<int> eulerPathUndirected2(const vector<vector<int>>& g, int st = 0) {
 vector<int> eulerPathUndirected(const vector<vector<int>>& g, int S, int T) {
     int n = g.size(), odd = 0;
     if (S < 0 || S >= n || T < 0 || T >= n) return {};
-    bool hasEdge = false;
+    bool has_edge = false;
     for (int i = 0; i < n; ++i) {
         if (g[i].size() & 1) ++odd;
-        if (!g[i].empty()) hasEdge = true;
+        if (!g[i].empty()) has_edge = true;
     }
     if (S == T && odd != 0) return {};
     if (S != T && (odd != 2 || !(g[S].size() & 1) || !(g[T].size() & 1))) return {};
-    if (!hasEdge) return S == T ? vector<int>{S} : vector<int>{};
+    if (!has_edge) return S == T ? vector<int>{S} : vector<int>{};
     if (g[S].empty()) return {};
     int m = 0;
     vector<vector<array<int, 2>>> ng(n);
@@ -138,28 +120,20 @@ vector<int> eulerPathUndirected(const vector<vector<int>>& g, int S, int T) {
     for (int u = 0; u < n; ++u) {
         for (auto& v : g[u]) {
             if (u > v) continue;
-            ng[u].push_back({v, m});
-            ng[v].push_back({u, m});
+            ng[u].push_back({v, m}), ng[v].push_back({u, m});
             ++m;
         }
     }
     vector<char> vis(m);
-    vector<int> stk;
-    stk.reserve(m + 1);
-    stk.push_back(S);
-    vector<int> res(m + 1);
+    vector<int> stk, res(m + 1); stk.reserve(m + 1); stk.push_back(S);
     int p = m;
     while (!stk.empty()) {
         int u = stk.back();
         while (!ng[u].empty() && vis[ng[u].back()[1]]) ng[u].pop_back();
-        if (ng[u].empty()) {
-            res[p--] = u;
-            stk.pop_back();
-        } else {
-            auto [v, id] = ng[u].back();
-            ng[u].pop_back();
-            vis[id] = 1;
-            stk.push_back(v);
+        if (ng[u].empty()) res[p--] = u, stk.pop_back();
+        else {
+            auto [v, id] = ng[u].back(); ng[u].pop_back();
+            vis[id] = 1, stk.push_back(v);
         }
     }
     if (p != -1) return {};
@@ -170,14 +144,14 @@ vector<int> eulerPathUndirected(const vector<vector<int>>& g, int S, int T) {
 vector<int> eulerPathUndirected2(const vector<vector<int>>& g, int S, int T) {
     int n = g.size(), odd = 0;
     if (S < 0 || S >= n || T < 0 || T >= n) return {};
-    bool hasEdge = false;
+    bool has_edge = false;
     for (int i = 0; i < n; ++i) {
         if (g[i].size() & 1) ++odd;
-        if (!g[i].empty()) hasEdge = true;
+        if (!g[i].empty()) has_edge = true;
     }
     if (S == T && odd != 0) return {};
     if (S != T && (odd != 2 || !(g[S].size() & 1) || !(g[T].size() & 1))) return {};
-    if (!hasEdge) return S == T ? vector<int>{S} : vector<int>{};
+    if (!has_edge) return S == T ? vector<int>{S} : vector<int>{};
     if (g[S].empty()) return {};
     int m = 0;
     vector<vector<array<int, 2>>> ng(n);
@@ -185,29 +159,21 @@ vector<int> eulerPathUndirected2(const vector<vector<int>>& g, int S, int T) {
     for (int u = 0; u < n; ++u) {
         for (auto& v : g[u]) {
             if (u > v) continue;
-            ng[u].push_back({v, m});
-            ng[v].push_back({u, m});
+            ng[u].push_back({v, m}), ng[v].push_back({u, m});
             ++m;
         }
     }
     for (auto& e : ng) ranges::sort(e, greater<>());
     vector<char> vis(m);
-    vector<int> stk;
-    stk.reserve(m + 1);
-    stk.push_back(S);
-    vector<int> res(m + 1);
+    vector<int> stk, res(m + 1); stk.reserve(m + 1); stk.push_back(S);
     int p = m;
     while (!stk.empty()) {
         int u = stk.back();
         while (!ng[u].empty() && vis[ng[u].back()[1]]) ng[u].pop_back();
-        if (ng[u].empty()) {
-            res[p--] = u;
-            stk.pop_back();
-        } else {
-            auto [v, id] = ng[u].back();
-            ng[u].pop_back();
-            vis[id] = 1;
-            stk.push_back(v);
+        if (ng[u].empty()) res[p--] = u, stk.pop_back();
+        else {
+            auto [v, id] = ng[u].back(); ng[u].pop_back();
+            vis[id] = 1, stk.push_back(v);
         }
     }
     if (p != -1) return {};

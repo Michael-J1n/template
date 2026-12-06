@@ -24,8 +24,7 @@ vector<int> eulerPathDirected(vector<vector<int>> g, int st = 0) {
     if (st < 0 || st >= n) return {};
     vector<int> bal(n);
     for (int u = 0; u < n; ++u) {
-        bal[u] += g[u].size();
-        m += g[u].size();
+        bal[u] += g[u].size(), m += g[u].size();
         for (auto& v : g[u]) --bal[v];
     }
     int s = 0, t = 0;
@@ -36,21 +35,14 @@ vector<int> eulerPathDirected(vector<vector<int>> g, int st = 0) {
     }
     if (!((s == 1 && t == 1) || (s == 0 && t == 0))) return {};
     if (!m) return {st};
-    if (g[st].empty()) return {};
-    if (s == 1 && bal[st] != 1) return {};
-    vector<int> stk;
-    stk.reserve(m + 1);
-    stk.push_back(st);
-    vector<int> res(m + 1);
+    if (g[st].empty() || (s == 1 && bal[st] != 1)) return {};
+    vector<int> stk, res(m + 1); stk.reserve(m + 1); stk.push_back(st);
     int p = m;
     while (!stk.empty()) {
         int u = stk.back();
-        if (g[u].empty()) {
-            res[p--] = u;
-            stk.pop_back();
-        } else {
-            int v = g[u].back();
-            g[u].pop_back();
+        if (g[u].empty()) res[p--] = u, stk.pop_back();
+        else {
+            int v = g[u].back(); g[u].pop_back();
             stk.push_back(v);
         }
     }
@@ -64,9 +56,8 @@ vector<int> eulerPathDirected2(vector<vector<int>> g, int st = 0) {
     if (st < 0 || st >= n) return {};
     vector<int> bal(n);
     for (int u = 0; u < n; ++u) {
-        ranges::sort(g[u], greater<>());
-        bal[u] += g[u].size();
-        m += g[u].size();
+        sort(g[u].begin(), g[u].end(), greater<>());
+        bal[u] += g[u].size(), m += g[u].size();
         for (auto& v : g[u]) --bal[v];
     }
     int s = 0, t = 0;
@@ -77,22 +68,15 @@ vector<int> eulerPathDirected2(vector<vector<int>> g, int st = 0) {
     }
     if (!((s == 1 && t == 1) || (s == 0 && t == 0))) return {};
     if (!m) return {st};
-    if (g[st].empty()) return {};
-    if (s == 1 && bal[st] != 1) return {};
-    vector<int> stk;
-    stk.reserve(m + 1);
-    stk.push_back(st);
-    vector<int> res(m + 1);
+    if (g[st].empty() || (s == 1 && bal[st] != 1)) return {};
+    vector<int> stk, res(m + 1); stk.reserve(m + 1); stk.push_back(st);
     int p = m;
     while (!stk.empty()) {
         int u = stk.back();
-        if (g[u].empty()) {
-            res[p--] = u;
-            stk.pop_back();
-        } else {
+        if (g[u].empty()) res[p--] = u, stk.pop_back();
+        else {
             int v = g[u].back();
-            g[u].pop_back();
-            stk.push_back(v);
+            g[u].pop_back(), stk.push_back(v);
         }
     }
     if (p != -1) return {};
@@ -113,8 +97,7 @@ vector<int> eulerPathDirected(vector<vector<int>> g, int S, int T) {
     if (S < 0 || S >= n || T < 0 || T >= n) return {};
     vector<int> bal(n);
     for (int u = 0; u < n; ++u) {
-        bal[u] += g[u].size();
-        m += g[u].size();
+        bal[u] += g[u].size(), m += g[u].size();
         for (auto& v : g[u]) --bal[v];
     }
     if (S == T) {
@@ -132,20 +115,14 @@ vector<int> eulerPathDirected(vector<vector<int>> g, int S, int T) {
     }
     if (!m) return S == T ? vector<int>{S} : vector<int>{};
     if (g[S].empty()) return {};
-    vector<int> stk;
-    stk.reserve(m + 1);
-    stk.push_back(S);
-    vector<int> res(m + 1);
+    vector<int> stk, res(m + 1); stk.reserve(m + 1); stk.push_back(S);
     int p = m;
     while (!stk.empty()) {
         int u = stk.back();
-        if (g[u].empty()) {
-            res[p--] = u;
-            stk.pop_back();
-        } else {
+        if (g[u].empty()) res[p--] = u, stk.pop_back();
+        else {
             int v = g[u].back();
-            g[u].pop_back();
-            stk.push_back(v);
+            g[u].pop_back(), stk.push_back(v);
         }
     }
     if (p != -1) return {};
@@ -158,9 +135,8 @@ vector<int> eulerPathDirected2(vector<vector<int>> g, int S, int T) {
     if (S < 0 || S >= n || T < 0 || T >= n) return {};
     vector<int> bal(n);
     for (int u = 0; u < n; ++u) {
-        ranges::sort(g[u], greater<>());
-        bal[u] += g[u].size();
-        m += g[u].size();
+        sort(g[u].begin(), g[u].end(), greater<>());
+        bal[u] += g[u].size(), m += g[u].size();
         for (auto& v : g[u]) --bal[v];
     }
     if (S == T) {
@@ -178,20 +154,14 @@ vector<int> eulerPathDirected2(vector<vector<int>> g, int S, int T) {
     }
     if (!m) return S == T ? vector<int>{S} : vector<int>{};
     if (g[S].empty()) return {};
-    vector<int> stk;
-    stk.reserve(m + 1);
-    stk.push_back(S);
-    vector<int> res(m + 1);
+    vector<int> stk, res(m + 1); stk.reserve(m + 1); stk.push_back(S);
     int p = m;
     while (!stk.empty()) {
         int u = stk.back();
-        if (g[u].empty()) {
-            res[p--] = u;
-            stk.pop_back();
-        } else {
+        if (g[u].empty()) res[p--] = u, stk.pop_back();
+        else {
             int v = g[u].back();
-            g[u].pop_back();
-            stk.push_back(v);
+            g[u].pop_back(), stk.push_back(v);
         }
     }
     if (p != -1) return {};

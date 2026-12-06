@@ -2,7 +2,7 @@
 using namespace std;
 
 /**
- * 支持具有结合律的操作，例如 +/max/min/gcd/lcm/&/|/^/矩阵乘
+ * 支持具有结合律的操作，例如 +/max/min/gcd/lcm/and/or/xor/矩阵乘
  * 前置条件：构造规模为正或构造数组非空；修改下标与查询区间均合法，查询区间非空
  */
 template<class T>

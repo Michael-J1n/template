@@ -2,6 +2,11 @@
 using namespace std;
 
 /**
+ * 注意：下文中 LIS 若想换成 LDS，将数组 reverse 传入即可
+ * 要注意函数会原地修改传入的数组引用！
+ */
+
+/**
  * 一维严格 LIS
  * 求最长满足 x1 < x2 < ... < xk 的子序列
  * 
@@ -18,6 +23,18 @@ int LIS(vector<int>& a) {
         else *it = x;
     }
     return g.size();
+}
+/** 返回 dp[i] 表示以 a[i] 结尾的 LIS 长度 */
+vector<int> LIS(const vector<int>& a) {
+    int n = a.size();
+    vector<int> g, dp(n);
+    for (int i = 0; i < n; ++i) {
+        auto it = ranges::lower_bound(g, a[i]);
+        dp[i] = it - g.begin() + 1;
+        if (it == g.end()) g.emplace_back(a[i]);
+        else *it = a[i];
+    }
+    return dp;
 }
 
 /**
@@ -37,6 +54,18 @@ int LNDS(vector<int>& a) {
         else *it = x;
     }
     return g.size();
+}
+/** 返回 dp[i] 表示以 a[i] 结尾的 LNDS 长度 */
+vector<int> LNDS(const vector<int>& a) {
+    int n = a.size();
+    vector<int> g, dp(n);
+    for (int i = 0; i < n; ++i) {
+        auto it = ranges::upper_bound(g, a[i]);
+        dp[i] = it - g.begin() + 1;
+        if (it == g.end()) g.emplace_back(a[i]);
+        else *it = a[i];
+    }
+    return dp;
 }
 
 /**

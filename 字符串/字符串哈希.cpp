@@ -95,9 +95,7 @@ struct StringCheck {
         return s;
     }
     StringCheck(const string& _s) : n(_s.size()), s(_s), hs(s), hr(reversed(s)) {}
-    bool checkEqual(int l1, int r1, int l2, int r2) {
-        return r1 - l1 == r2 - l2 && hs.get(l1, r1) == hs.get(l2, r2);
-    }
+    bool checkEqual(int l1, int r1, int l2, int r2) { return r1 - l1 == r2 - l2 && hs.get(l1, r1) == hs.get(l2, r2); }
     bool checkEqual(int l1, int r1, int l2, int r2, const string& t) {
         StringHash ht(t);
         return r1 - l1 == r2 - l2 && hs.get(l1, r1) == ht.get(l2, r2);
@@ -111,9 +109,7 @@ struct StringCheck {
         }
         return l;
     }
-    bool checkPalindrome(int l, int r) {
-        return hs.get(l, r) == hr.get(n - 1 - r, n - 1 - l);
-    }
+    bool checkPalindrome(int l, int r) { return hs.get(l, r) == hr.get(n - 1 - r, n - 1 - l); }
     vector<int> match(const string& t) {
         StringHash ht(t);
         int m = t.size();
@@ -146,12 +142,9 @@ struct StringCheck {
         if (k == n) return true;
         return hs.get(0, n - k - 1) == hs.get(k, n - 1);
     }
-    bool checkRepeatPrefix(int k) {
-        return n % k == 0 && checkPeriod(k);
-    }
+    bool checkRepeatPrefix(int k) { return n % k == 0 && checkPeriod(k); }
     int compare(int l1, int r1, int l2, int r2) {
-        int len1 = r1 - l1 + 1, len2 = r2 - l2 + 1;
-        int l = 0, r = min(len1, len2);
+        int len1 = r1 - l1 + 1, len2 = r2 - l2 + 1, l = 0, r = min(len1, len2);
         while (l < r) {
             int mid = l + r + 1 >> 1;
             if (hs.get(l1, l1 + mid - 1) == hs.get(l2, l2 + mid - 1)) l = mid;

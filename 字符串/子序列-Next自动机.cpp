@@ -10,13 +10,10 @@ using namespace std;
  * 
  * 复杂度：预处理 O(26n)，单次跳转 O(1)
  */
-vector<vector<int>> nextAutomaton(const string& s) {
+vector<array<int, 26>> nextAutomaton(const string& s) {
     int n = s.size();
-    vector nxt(n + 1, vector<int>(26, n));
-    for (int i = n - 1; ~i; --i) {
-        nxt[i] = nxt[i + 1];
-        nxt[i][s[i] - 'a'] = i;
-    }
+    vector<array<int, 26>> nxt(n + 1); nxt[n].fill(n);
+    for (int i = n - 1; ~i; --i) nxt[i] = nxt[i + 1], nxt[i][s[i] - 'a'] = i;
     return nxt;
 }
 

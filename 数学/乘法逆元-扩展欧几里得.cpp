@@ -2,12 +2,13 @@
 using namespace std;
 
 /**
- * 用于求解mod数不为质数的乘法逆元
- * ax = 1 (mod m)
+ * 用于求解 mod 数不为质数的乘法逆元
+ * 
+ * a 存在逆元 x 当且仅当 gcd(a, m) = 1；此时他们满足 ax = 1 (mod m)
  * 等价于扩展欧几里得求同余方程 b = 1 => g = 1 的特殊情况，其解 x = x0 % mod 即为逆元
  * 
- * 复杂度 O(logm)
- * */
+ * 复杂度 O(log m)
+ */
 int exgcd(int a, int b, int& x, int& y) {
 	if (b == 0) {
 		x = 1, y = 0;

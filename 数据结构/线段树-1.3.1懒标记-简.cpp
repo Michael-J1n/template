@@ -25,14 +25,15 @@ struct LazySegTree {
         cur.mx = v;
         cur.mn = v;
     }
-    // 按需要修改懒标记；记得需要同时更新 节点统计量 与 节点上存放的标记
     vector<T> tag;
     T tag_e = 0;
     void apply(int u, int l, int r, T v) {
+        // 更新节点的统计量
         Node& cur = tr[u];
         cur.sum += v * (r - l + 1);
         cur.mx += v;
         cur.mn += v;
+        // 更新节点的下放标记
         tag[u] += v;
     }
     // -----------------------------修改结束----------------------------------

@@ -25,7 +25,7 @@ long long exgcd(long long a, long long b, long long& x, long long& y) {
  * 若有解，x 被更新为满足 0<=x<m/g 的最小非负解。
  * 令 step = m/g，那么 mod m 下的 g 个不同解即为 {x + k * step}，其中 0<=k<g.
  */
-bool solve(long long a, long long b, long long m, long long &x) {
+bool solve1(long long a, long long b, long long m, long long &x) {
 	long long x0, y0;
 	long long g = exgcd(a, m, x0, y0);
 	if (b % g != 0) return false;

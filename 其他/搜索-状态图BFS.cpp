@@ -24,6 +24,7 @@ int openLock(vector<string>& deadends, string target) {
         int sz = q.size();
         while (sz--) {
             auto u = q.front(); q.pop();
+            // 可能的剪枝：如果 u 已经比 target 大了，continue 掉防止死循环
             if (u == target) return dis;
             for (int i = 0; i < 4; ++i) {
                 for (int d : {-1, 1}) {

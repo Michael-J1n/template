@@ -59,3 +59,20 @@ void solve() {
     }
     cout << res << "\n";
 }
+
+/**
+ * 附：假设一共只有两个派别，求其中一个派别的个数最大值：
+
+vi cnt(n<<1);//cnt[i]=集合i中原始节点数量
+rep(i,n)++cnt[s.find(i)];
+vector<char>vis(n<<1);
+int res=0;
+rep(i,n){
+    int x=s.find(i),y=s.find(i+n);//x:i所在集合的根；y:i所在敌对集合的根；两敌对集合选最大的加入imposter阵营
+    if(vis[x]||vis[y])continue;
+    res+=max(cnt[x],cnt[y]);
+    vis[x]=vis[y]=1;
+}
+write(res);
+
+ */

@@ -6,6 +6,7 @@ using namespace std;
  * 复杂度 O(n)
  * 
  * 注意：传入数组为 0-based，规定 prv 不存在返回 -1，nxt 不存在返回 n；返回值均为下标
+ * 如果需要的是类似上一个 >= 的值这样，将 while 循环的等号判断去掉即可，变为单调大于/小于。
  */
 
 // pg[i] = previous index j such that a[j] > a[i]

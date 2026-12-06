@@ -25,3 +25,22 @@ vector<int> toPerm(vector<T> a) {
     }
     return p;
 }
+
+/**
+ * 允许重复元素，排名仍然使用唯一排名
+ */
+template<class T>
+vector<int> toPerm2(const vector<T>& a) {
+    int n = a.size();
+    vector<int> id(n);
+    iota(id.begin(), id.end(), 0);
+    ranges::sort(id, [&](int i, int j) {
+        if (a[i] != a[j]) return a[i] < a[j];
+        return i < j;
+    });
+    vector<int> p(n);
+    for (int rank = 0; rank < n; ++rank) {
+        p[id[rank]] = rank;
+    }
+    return p;
+}

@@ -73,6 +73,7 @@ struct Block {
             for (int i = l; i < (bl + 1) * B; ++i) --cnt[a[i]];
             for (int i = br * B; i <= r; ++i) --cnt[a[i]];
         }
+        // xs[val] 为区间众数，mx_cnt 为众数出现次数
         return xs[val];
     }
 };

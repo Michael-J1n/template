@@ -4,6 +4,8 @@ using namespace std;
 /**
  * 单点分解质因数；返回 {pi,ci} 的数组
  * 
+ * 注意值过大时慎用，请使用 PollardRho
+ * 
  * 复杂度：O(sqrtn)
  */
 vector<pair<int, int>> fact(int n) {
@@ -20,7 +22,9 @@ vector<pair<int, int>> fact(int n) {
 }
 
 /**
- * 预处理 lpf 快速分解质因数，适合需要批量处理的情况
+ * 预处理 lpf 快速分解质因数，适合值域中等且需要批量处理的情况
+ * 
+ * 注意值域过大时无法预处理，请使用 PollardRho
  * 
  * 复杂度：预处理 O(MX)，查询最坏 O(log n)
  */

@@ -25,9 +25,7 @@ struct UFS {
     	pa[py] = px;
     	sz[px] += sz[py], sz[py] = 0, --cc;
     }
-    bool check(int x, int y) {
-    	return find(x) == find(y);
-    }
+    bool check(int x, int y) { return find(x) == find(y); }
 };
 long long kruskalMST(int n, vector<array<int, 3>>& edges) {
     sort(edges.begin(), edges.end(), [](const auto& e1, const auto& e2) {

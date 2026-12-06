@@ -16,7 +16,7 @@ vector<int> nxtGt(const vector<int>& a) {
  * PrefixMaxSum：查询静态区间前缀最大值之和
  *
  * query(l,r) = sum_{i=l}^r max(a[l..i])
- * 做法为单调栈 + 数组倍增；如果需要前缀最小值之和，把单调栈改成 nxtLs 即可。
+ * 做法为单调栈 + 数组倍增；如果需要前缀最小值之和，把单调栈改成 nxtLs 即可。如果需要的是后缀，把数组 reverse 传入，注意下标转换 i<->n-1-i（0-based下）
  *
  * 接口：PrefixMaxSum(a), query(l,r)
  * 适用：静态数组，支持任意区间查询，不支持修改
