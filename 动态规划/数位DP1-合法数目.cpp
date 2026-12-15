@@ -10,7 +10,7 @@ using namespace std;
  * low = 数字下限；
  * high = 数字上限；
  * 【!】target = 题目要求有关的状态数，可选；
- * lead_zero = 前导零是否会影响答案；若状态需要区分真正的零和前导零，就传 true
+ * lead_zero = 前导零是否会影响答案；若状态需要区分真正的零与前导零，就传 true
  * 
  * 返回：
  * [low, high] 之间合法的整数个数
@@ -57,7 +57,7 @@ long long digitDP(long long low, long long high, int target, bool lead_zero = tr
 
         if (!limit_low && !limit_high) memo[i][cnt0] = res;
         return res;
-    }; 
+    };
     return dfs(0, 0, true, true);
 }
 

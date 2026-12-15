@@ -27,39 +27,39 @@ struct HLD {
     HLD() {}
     HLD(vector<vector<int>>& g, int root = 0) {
         n = g.size(), timer = 0;
-        fa.assign(n, -1);
-        dep.assign(n, 0);
-        sz.assign(n, 1);
-        son.assign(n, -1);
-        top.assign(n, 0);
-        dfn.assign(n, 0);
-        rev.assign(n, 0);
-        dfs1(g, root, -1);
-        dfs2(g, root, root);
+        fa.assign(n, -1), dep.assign(n, 0), sz.assign(n, 1), son.assign(n, -1), top.assign(n, 0), dfn.assign(n, 0), rev.assign(n, 0);
+        dfs1(g, root, -1), dfs2(g, root, root);
     }
     void dfs1(vector<vector<int>>& g, int u, int p) {
-        fa[u] = p;
-        sz[u] = 1;
-        for (auto& v : g[u]) {
-            if (v == p) continue;
-            dep[v] = dep[u] + 1;
-            dfs1(g, v, u);
-            sz[u] += sz[v];
-            // heavy son: one with the largest subtree size
-            if (son[u] == -1 || sz[v] > sz[son[u]]) son[u] = v;
+        int len = 1;
+        rev[0] = u, fa[u] = p;
+        for (int i = 0; i < len; ++i) {
+            int x = rev[i];
+            sz[x] = 1, son[x] = -1;
+            for (auto& v : g[x]) {
+                if (v == fa[x]) continue;
+                fa[v] = x, dep[v] = dep[x] + 1, rev[len++] = v;
+            }
+        }
+        for (int i = len - 1; i > 0; --i) {
+            int x = rev[i], f = fa[x];
+            sz[f] += sz[x];
+            if (son[f] == -1 || sz[x] >= sz[son[f]]) son[f] = x;
         }
     }
     void dfs2(vector<vector<int>>& g, int u, int t) {
-        top[u] = t;
-        dfn[u] = timer;
-        rev[timer] = u;
-        ++timer;
-        // heavy son
-        if (son[u] != -1) dfs2(g, son[u], t);
-        for (auto& v : g[u]) {
-            if (v == fa[u] || v == son[u]) continue;
-            // light son
-            dfs2(g, v, v);
+        int sp = n;
+        rev[--sp] = u;
+        while (sp < n) {
+            int x = rev[sp++], tp = x == u ? t : x;
+            for (; x != -1; x = son[x]) {
+                top[x] = tp, dfn[x] = timer, rev[timer] = x, ++timer;
+                for (int i = g[x].size() - 1; ~i; --i) {
+                    int v = g[x][i];
+                    if (v == fa[x] || v == son[x]) continue;
+                    rev[--sp] = v;
+                }
+            }
         }
     }
     vector<pair<int, int>> path(int u, int v) {

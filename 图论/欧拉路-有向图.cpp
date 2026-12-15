@@ -16,12 +16,13 @@ using namespace std;
  * 若存在 out == in + 1 的点，必须从它出发
  * 否则从任意有出边点出发
  *
- * 返回给定图 g （支持重边与自环的）欧拉路点序列；无解返回空数组；无边返回 {0}
+ * st = -1 时自动选择合法起点，否则从指定起点出发
+ * 返回给定图 g（支持重边与自环）的欧拉路点序列
+ * 无解返回空数组；无边返回 {st}，自动选起点时返回 {0}
  * 时间复杂度 O(n + m)
  */
-vector<int> eulerPathDirected(vector<vector<int>> g, int st = 0) {
+vector<int> eulerPathDirected(vector<vector<int>> g, int st = -1) {
     int n = g.size(), m = 0;
-    if (st < 0 || st >= n) return {};
     vector<int> bal(n);
     for (int u = 0; u < n; ++u) {
         bal[u] += g[u].size(), m += g[u].size();
@@ -34,6 +35,16 @@ vector<int> eulerPathDirected(vector<vector<int>> g, int st = 0) {
         else if (bal[i]) return {};
     }
     if (!((s == 1 && t == 1) || (s == 0 && t == 0))) return {};
+    if (st == -1) {
+        st = 0;
+        for (int i = 0; i < n; ++i) {
+            if (s ? bal[i] == 1 : !g[i].empty()) {
+                st = i;
+                break;
+            }
+        }
+    }
+    if (st < 0 || st >= n) return {};
     if (!m) return {st};
     if (g[st].empty() || (s == 1 && bal[st] != 1)) return {};
     vector<int> stk, res(m + 1); stk.reserve(m + 1); stk.push_back(st);
@@ -50,10 +61,9 @@ vector<int> eulerPathDirected(vector<vector<int>> g, int st = 0) {
     return res;
 }
 
-// 固定起点 st 下字典序最小，O(n + m log m)
-vector<int> eulerPathDirected2(vector<vector<int>> g, int st = 0) {
+// 字典序最小的有向图欧拉路，st = -1 时全局字典序最小，O(n + m log m)
+vector<int> eulerPathDirected2(vector<vector<int>> g, int st = -1) {
     int n = g.size(), m = 0;
-    if (st < 0 || st >= n) return {};
     vector<int> bal(n);
     for (int u = 0; u < n; ++u) {
         sort(g[u].begin(), g[u].end(), greater<>());
@@ -67,6 +77,16 @@ vector<int> eulerPathDirected2(vector<vector<int>> g, int st = 0) {
         else if (bal[i]) return {};
     }
     if (!((s == 1 && t == 1) || (s == 0 && t == 0))) return {};
+    if (st == -1) {
+        st = 0;
+        for (int i = 0; i < n; ++i) {
+            if (s ? bal[i] == 1 : !g[i].empty()) {
+                st = i;
+                break;
+            }
+        }
+    }
+    if (st < 0 || st >= n) return {};
     if (!m) return {st};
     if (g[st].empty() || (s == 1 && bal[st] != 1)) return {};
     vector<int> stk, res(m + 1); stk.reserve(m + 1); stk.push_back(st);

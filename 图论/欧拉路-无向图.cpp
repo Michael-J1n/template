@@ -14,18 +14,29 @@ using namespace std;
  * 若奇度点个数为 0，存在欧拉回路，也存在欧拉路
  * 若奇度点个数为 2，只存在欧拉路，起点和终点是两个奇度点
  *
- * 返回给定图 g （支持重边）的欧拉路点序列；无解返回空数组；无边返回 {0}
+ * st = -1 时自动选择合法起点，否则从指定起点出发
+ * 返回给定图 g（支持重边）的欧拉路点序列
+ * 无解返回空数组；无边返回 {st}，自动选起点时返回 {0}
  * 时间复杂度 O(n + m)
  */
-vector<int> eulerPathUndirected(const vector<vector<int>>& g, int st = 0) {
+vector<int> eulerPathUndirected(const vector<vector<int>>& g, int st = -1) {
     int n = g.size(), odd = 0;
-    if (st < 0 || st >= n) return {};
     bool has_edge = false;
     for (int i = 0; i < n; ++i) {
         if (g[i].size() & 1) ++odd;
         if (!g[i].empty()) has_edge = true;
     }
     if (odd != 0 && odd != 2) return {};
+    if (st == -1) {
+        st = 0;
+        for (int i = 0; i < n; ++i) {
+            if (odd ? (g[i].size() & 1) : !g[i].empty()) {
+                st = i;
+                break;
+            }
+        }
+    }
+    if (st < 0 || st >= n) return {};
     if (!has_edge) return {st};
     if (g[st].empty() || (odd == 2 && !(g[st].size() & 1))) return {};
     int m = 0;
@@ -54,16 +65,25 @@ vector<int> eulerPathUndirected(const vector<vector<int>>& g, int st = 0) {
     return res;
 }
 
-// 固定起点 st 下字典序最小，O(n + m log m)
-vector<int> eulerPathUndirected2(const vector<vector<int>>& g, int st = 0) {
+// 字典序最小的无向图欧拉路，st = -1 时全局字典序最小，O(n + m log m)
+vector<int> eulerPathUndirected2(const vector<vector<int>>& g, int st = -1) {
     int n = g.size(), odd = 0;
-    if (st < 0 || st >= n) return {};
     bool has_edge = false;
     for (int i = 0; i < n; ++i) {
         if (g[i].size() & 1) ++odd;
         if (!g[i].empty()) has_edge = true;
     }
     if (odd != 0 && odd != 2) return {};
+    if (st == -1) {
+        st = 0;
+        for (int i = 0; i < n; ++i) {
+            if (odd ? (g[i].size() & 1) : !g[i].empty()) {
+                st = i;
+                break;
+            }
+        }
+    }
+    if (st < 0 || st >= n) return {};
     if (!has_edge) return {st};
     if (g[st].empty() || (odd == 2 && !(g[st].size() & 1))) return {};
     int m = 0;

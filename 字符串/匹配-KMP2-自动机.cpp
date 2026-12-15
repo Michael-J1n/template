@@ -68,9 +68,8 @@ struct KMPAutomaton {
         int m = p.size();
         auto pi = getPi(p);
         for (int x = 0; x < 26; ++x) {
-            char c = 'a' + x;  // 注意大写改成 'A'
-            go[x].resize(m);
-            pre[x].resize(m);
+            char c = 'a' + x;  // 若为大写字符，则改成 'A' + x
+            go[x].resize(m), pre[x].resize(m);
             for (int k = 0; k < m; ++k) {
                 if (c == p[k]) go[x][k] = k + 1;
                 else if (k) go[x][k] = go[x][pi[k - 1]];

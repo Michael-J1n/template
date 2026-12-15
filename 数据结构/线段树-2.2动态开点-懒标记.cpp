@@ -4,19 +4,21 @@ using namespace std;
 /**
  * 动态开点线段树（带懒标记）
  *
- * 操作：
- * DynamicSegTree(L, R)：初始化动态线段树，值域保证为 [L,R]
- * apply(l, r, v)：把区间 [l, r] 全部加上 v
- * set(p, v)：把单点 p 设成 v
+ * 功能：
+ * DynamicSegTree(L, R)：初始化值域 [L, R] 的动态线段树
+ * apply(l, r, v)：对区间 [l, r] 施加懒标记 v
+ * apply(p, v)：对位置 p 施加懒标记 v
+ * set(p, v)：将位置 p 赋值为 v
  * query(l, r)：查询区间 [l, r] 的 Node
+ * get(p)：查询位置 p 的 Node
+ *
+ * 注意：
+ * E：空区间的单位元
+ * Z(l, r)：未开点区间的初始信息
+ * tag_e：懒标记的单位元
+ * 模板以区间加，区间求和为例
  * 
- * 注意：值域区间是 [L, R]，由构造函数传入
- * E 是单位元节点，Z(l, r) 代表区间 [l, r] 节点的初始值
- * 
- * 复杂度：
- * 单次区间修改 / 查询 O(logV)
- * 空间 O(操作次数 * log 值域)
- * 前置条件：L<=R；修改点、修改区间与查询区间都在 [L,R] 内，且区间非空
+ * 复杂度：单次操作 O(logV)，空间 O(QlogV)
  */
 template<class T>
 struct DynamicSegTree {
@@ -26,26 +28,24 @@ struct DynamicSegTree {
         int ls, rs;
     };
     Node E = {0, 0, 0, 0};
-    Node Z(T l, T r) {
+    Node Z(T l, T r) {  // 节点 [l, r] 的单位元
         return {r - l + 1, 0, 0, 0};
     }
-    Node merge(Node a, Node b) {
+    Node merge(const Node& a, const Node& b) {
         Node res;
         res.len = a.len + b.len;
         res.sum = a.sum + b.sum;
         res.ls = res.rs = 0;
         return res;
     }
-    void pushup(int u) {  // 不能用 merge，否则会丢失儿子指针
-        Node &cur = tr[u], &lson = tr[tr[u].ls], &rson = tr[tr[u].rs];
-        cur.sum = lson.sum + rson.sum;
-        // cur.len 在创建 new_node 时就已经确定，不用修改
+    void leaf(int u, T p, T v) {  // 将位置 p 对应的叶子节点 u 赋值为 v
+        tr[u].sum = v;
     }
-    // 按需要修改懒标记
-    vector<T> add_tag;
-    void apply_add(int u, T l, T r, T v) {
+    vector<T> tag;
+    T tag_e = 0;
+    void apply(int u, T l, T r, T v) {  // 更新节点懒标记
         tr[u].sum += v * tr[u].len;
-        add_tag[u] += v;
+        tag[u] += v;
     }
     // -----------------------------修改结束----------------------------------
     T L, R;
@@ -56,26 +56,35 @@ struct DynamicSegTree {
     void init(T _L, T _R) {
         L = _L, R = _R;
         tr.clear(); tr.reserve(1 << 20); tr.push_back(E);
-        add_tag.clear(); add_tag.reserve(1 << 20); add_tag.push_back(0);
+        tag.clear(); tag.reserve(1 << 20); tag.push_back(tag_e);
         rt = new_node(L, R);
     }
     int new_node(T l, T r) {
         int id = tr.size();
         tr.push_back(Z(l, r));
-        add_tag.push_back(0);
+        tag.push_back(tag_e);
         return id;
     }
+    void pushup(int u, T l, T r) {
+        T mid = midpoint(l, r);
+        int ls = tr[u].ls, rs = tr[u].rs;
+        Node a = ls ? tr[ls] : Z(l, mid);
+        Node b = rs ? tr[rs] : Z(mid + 1, r);
+        Node res = merge(a, b);
+        res.ls = ls, res.rs = rs;
+        tr[u] = res;
+    }
     void pushdown(int u, T l, T r) {
-        if (add_tag[u] == 0) return;
+        if (tag[u] == tag_e) return;
         T mid = midpoint(l, r);
         if (!tr[u].ls) tr[u].ls = new_node(l, mid);
         if (!tr[u].rs) tr[u].rs = new_node(mid + 1, r);
-        apply_add(tr[u].ls, l, mid, add_tag[u]);
-        apply_add(tr[u].rs, mid + 1, r, add_tag[u]);
-        add_tag[u] = 0;
+        apply(tr[u].ls, l, mid, tag[u]);
+        apply(tr[u].rs, mid + 1, r, tag[u]);
+        tag[u] = tag_e;
     }
     void modify(int u, T l, T r, T ql, T qr, T v) {
-        if (ql <= l && r <= qr) return apply_add(u, l, r, v);
+        if (ql <= l && r <= qr) return apply(u, l, r, v);
         pushdown(u, l, r);
         T mid = midpoint(l, r);
         if (ql <= mid) {
@@ -86,7 +95,7 @@ struct DynamicSegTree {
             if (!tr[u].rs) tr[u].rs = new_node(mid + 1, r);
             modify(tr[u].rs, mid + 1, r, ql, qr, v);
         }
-        pushup(u);
+        pushup(u, l, r);
     }
     void apply(T l, T r, T v) {
         if (l > r) return;
@@ -95,12 +104,29 @@ struct DynamicSegTree {
         modify(rt, L, R, l, r, v);
     }
     void apply(T p, T v) { apply(p, p, v); }
+    void set_point(int u, T l, T r, T p, T v) {
+        if (l == r) {
+            leaf(u, l, v);
+            tag[u] = tag_e;
+            return;
+        }
+        pushdown(u, l, r);
+        T mid = midpoint(l, r);
+        if (p <= mid) {
+            if (!tr[u].ls) tr[u].ls = new_node(l, mid);
+            set_point(tr[u].ls, l, mid, p, v);
+        } else {
+            if (!tr[u].rs) tr[u].rs = new_node(mid + 1, r);
+            set_point(tr[u].rs, mid + 1, r, p, v);
+        }
+        pushup(u, l, r);
+    }
     void set(T p, T v) {
-        T cur = get(p).sum;
-        apply(p, p, v - cur);
+        if (p < L || p > R) return;
+        set_point(rt, L, R, p, v);
     }
     Node query(int u, T l, T r, T ql, T qr) {
-        if (!u) return {min(r, qr) - max(l, ql) + 1, 0, 0, 0};
+        if (!u) return Z(max(l, ql), min(r, qr));
         if (ql <= l && r <= qr) return tr[u];
         pushdown(u, l, r);
         T mid = midpoint(l, r);

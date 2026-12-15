@@ -47,6 +47,7 @@ struct KMPAutomaton {
  *
  * 复杂度：O(nm)
  */
+// TODO：改成滚动数组版本 + 矩阵快速幂优化
 int subseqAvoidSubstr(const string& s, const string& ban) {
     int n = s.size(), m = ban.size();
     KMPAutomaton aut(ban);

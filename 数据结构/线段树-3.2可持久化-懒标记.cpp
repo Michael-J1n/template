@@ -31,8 +31,8 @@ using namespace std;
  *
  * 注意：值域区间是 [L, R]，由构造函数传入
  * E 是空查询单位元，Z(l, r) 为 [l, r] 的空节点
- * modify 可以 pushdown，因为当前节点已经 clone，不会修改旧版本
- * query 不能 pushdown，否则会创建 / 修改节点，因此用 tag 携带祖先懒标记
+ * modify 采用懒标记永久化，不下传懒标记
+ * query 使用 tag 携带祖先懒标记
  *
  * 复杂度：单次修改 / 查询 O(log V)
  * 空间：O(q log V)
@@ -123,30 +123,21 @@ struct PersistentLazySegTree {
         pushup(u);
         return u;
     }
-    void pushdown(int u, T l, T r) {
-        if (add_tag[u] == 0) return;
-        T mid = midpoint(l, r);
-        tr[u].ls = clone(tr[u].ls, l, mid);
-        tr[u].rs = clone(tr[u].rs, mid + 1, r);
-        apply_add(tr[u].ls, l, mid, add_tag[u]);
-        apply_add(tr[u].rs, mid + 1, r, add_tag[u]);
-        add_tag[u] = 0;
-    }
     int modify(int u, T l, T r, T ql, T qr, T v) {
         int cur = clone(u, l, r);
         if (ql <= l && r <= qr) {
             apply_add(cur, l, r, v);
             return cur;
         }
-        pushdown(cur, l, r);
         T mid = midpoint(l, r);
         if (ql <= mid) tr[cur].ls = modify(tr[cur].ls, l, mid, ql, qr, v);
         if (qr > mid) tr[cur].rs = modify(tr[cur].rs, mid + 1, r, ql, qr, v);
         pushup(cur);
+        add_node(tr[cur], l, r, add_tag[cur]);
         return cur;
     }
     int apply(int root, T l, T r, T v) {
-        if (l > r) return root;
+        if (l > r || !v) return root;
         l = max(l, L), r = min(r, R);
         if (l > r) return root;
         return modify(root, L, R, l, r, v);
@@ -158,6 +149,12 @@ struct PersistentLazySegTree {
         return apply(root, p, v - cur);
     }
     Node query(int u, T l, T r, T ql, T qr, T tag) {
+        if (!u) {
+            l = max(l, ql), r = min(r, qr);
+            Node cur = Z(l, r);
+            add_node(cur, l, r, tag);
+            return cur;
+        }
         if (ql <= l && r <= qr) {
             Node cur = u ? tr[u] : Z(l, r);
             add_node(cur, l, r, tag);

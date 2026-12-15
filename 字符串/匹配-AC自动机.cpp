@@ -1,6 +1,7 @@
 #include <bits/stdc++.h>
 using namespace std;
 
+// 【使用一定要记得调用 ac.build()】 !!!
 /**
  * AC 自动机 / Aho-Corasick Automaton【多模式串匹配】
  * 字符集默认为 'a' ~ 'z'；Trie 节点 0-based，0 为根
@@ -34,7 +35,10 @@ using namespace std;
  * 
  * 适用：多模式串匹配、关键词查找、多个模式串同时匹配同一文本
  * 关键过程：
- * 1: 文本串遍历改变 AC 状态；init u = 0; for (c : s) u -> step(u, c), use t[u].out；
+ * 1: 文本串遍历改变 AC 状态：
+ * init u = 0; 
+ * for (c : s) u = step(u, c), 使用 t[u].out 或 u = t[u].fail 跳 fail 链遍历所有匹配到后缀的前缀
+ * 
  * 2: 按照反层序自底向上 DP：for (i: ord.size()-1 -> 0) dp[t[ord[i]].fail]] <- dp[ord[i]]
  * 
  * 复杂度：设 L 为所有模式串总长度，V 为 Trie 节点数，Σ 为字符集大小，T 为文本长度
@@ -151,3 +155,39 @@ struct AC {
         }
     }
 };
+
+/** 
+
+示例1：多字符串匹配 t，找匹配到的位置
+ac.build();
+int u=0;
+rep(i,n){
+    char c=t[i];
+    u=ac.step(u,c);
+    int v=u;
+    while(v){
+        if(ac.t[v].cnt){
+            int len=ac.t[v].depth;
+            //t[i-len+1~i] 被当前模式串完整覆盖
+        }
+        v=ac.t[v].fail;
+    }
+}
+
+示例2：多字符串匹配 t，求每个地方的最长匹配长度以及来源下标
+AC ac;
+for(auto&s:vec)ac.insert(s);
+ac.build();
+vi idx(ac.tot,-1);
+rep(i,m)idx[ac.pos[i]]=i;     //idx[u]=ac自动机节点u对应的vec中下标编号
+vi mx(ac.tot),id(ac.tot);     //mx[i]=以t[i]结尾的最大完整匹配长度，id[i]=对应的vec中的下标编号
+for(auto&u:ac.ord){
+    mx[u]=mx[ac.t[u].fail],id[u]=id[ac.t[u].fail];
+    if(ac.t[u].cnt){
+        if(mx[u]<ac.t[u].depth){
+            mx[u]=ac.t[u].depth;
+            id[u]=idx[u];
+        }
+    }
+}
+*/

@@ -19,6 +19,7 @@ const int INF = 0x3f3f3f3f;
  *
  * 复杂度：O(nm)
  */
+// TODO：改成滚动数组版本 + 矩阵快速幂优化
 int subseqAvoid(const string& s, const string& ban) {
     int n = s.size(), m = ban.size();
     vector<vector<int>> dp(n + 1, vector<int>(m, -INF));

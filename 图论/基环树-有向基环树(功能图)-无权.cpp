@@ -37,7 +37,7 @@ struct FunctionalGraph {
     int pre_len(int u) const { return info[u].dist; }
     int period(int u) const { return cycle[info[u].base]; }
     int entry(int u) const { return cycle[info[u].base + 1 + info[u].pos]; }
-    long long distinct(int u, long long t) const { return min(t + 1, 1LL * info[u].dist + period(u)); }
+    long long distinct(int u, long long t) const { return min(t, 1LL * info[u].dist + period(u) - 1) + 1; }
     bool is_anc(int u, int v) const { return info[u].tin <= info[v].tin && info[v].tin < info[u].tout; }
     int cycle_dist(int u, int v) const {
         int L = period(u);

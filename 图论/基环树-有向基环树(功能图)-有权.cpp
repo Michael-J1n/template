@@ -53,9 +53,7 @@ struct FunctionalGraph {
         int v = cycle[base + 1 + (info[u].pos + t % L) % L];
         return {v, res};
     }
-    long long walk_sum(int u, long long t) const {
-        return jump_sum(u, t).second;
-    }
+    long long walk_sum(int u, long long t) const { return jump_sum(u, t).second; }
     bool in_cycle(int u) const { return info[u].dist == 0; }
     int pre_len(int u) const { return info[u].dist; }
     long long pre_weight(int u) const { return info[u].weight; }
@@ -65,12 +63,8 @@ struct FunctionalGraph {
         return cyclePre[base + cycle[base]];
     }
     int entry(int u) const { return cycle[info[u].base + 1 + info[u].pos]; }
-    long long distinct(int u, long long t) const {
-        return min(t + 1, 1LL * info[u].dist + period(u));
-    }
-    bool is_anc(int u, int v) const {
-        return info[u].tin <= info[v].tin && info[v].tin < info[u].tout;
-    }
+    long long distinct(int u, long long t) const { return min(t, 1LL * info[u].dist + period(u) - 1) + 1; }
+    bool is_anc(int u, int v) const { return info[u].tin <= info[v].tin && info[v].tin < info[u].tout; }
     int cycle_dist(int u, int v) const {
         int L = period(u);
         return (info[v].pos - info[u].pos + L) % L;
