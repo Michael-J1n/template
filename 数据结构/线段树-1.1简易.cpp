@@ -16,9 +16,9 @@ struct SegTree {
     }
     // -----------------------------修改结束----------------------------------
     SegTree() {}
-    SegTree(int _n, T _e) : n(_n), e(_e) { tr.assign(n * 4 + 5, e); }
+    SegTree(int _n, T _e) : n(_n), e(_e) { tr.assign(2 * bit_ceil(size_t(n)), e); }
     SegTree(const vector<T>& a, T _e): n(a.size()), e(_e) {
-        tr.assign(n * 4 + 5, e);
+        tr.assign(2 * bit_ceil(size_t(n)), e);
         build(1, 0, n - 1, a);
     }
     void pushup(int u) { tr[u] = f(tr[u << 1], tr[u << 1 | 1]); }

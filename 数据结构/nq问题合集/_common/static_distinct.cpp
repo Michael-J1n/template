@@ -1,103 +1,120 @@
-#include <bits/stdc++.h>
-using namespace std;
+#ifndef NQ_STATIC_DISTINCT_CPP
+#define NQ_STATIC_DISTINCT_CPP
 
-/*
-StaticDistinct：静态区间不同值个数，0-based，闭区间 [l,r]。
+#include <algorithm>
+#include <unordered_map>
+#include "count_fenwick.hpp"
+#include "numeric.hpp"
 
-HH 的项链 trick：
-按右端点离线排序，树状数组只在每个值最后一次出现的位置放 1。
-
-复杂度：O((n+q)logn)，比莫队更适合单纯 distinct count。
-*/
-
+// Sweep right endpoints. An earlier occurrence becomes a duplicate exactly
+// when the next copy is reached, so there is one Fenwick update per repeat.
 struct StaticDistinct {
     using ll = long long;
-    struct Hash {
-        static uint64_t splitmix64(uint64_t x) {
-            x += 0x9e3779b97f4a7c15ull;
-            x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ull;
-            x = (x ^ (x >> 27)) * 0x94d049bb133111ebull;
-            return x ^ (x >> 31);
-        }
-        size_t operator()(ll x) const {
-            static const uint64_t FIXED_RANDOM = chrono::steady_clock::now().time_since_epoch().count();
-            return splitmix64((uint64_t)x + FIXED_RANDOM);
-        }
-    };
-    struct Query {
-        int l, r, id;
-    };
-    struct BIT {
-        int n;
-        vector<int> c;
-        BIT() {}
-        BIT(int _n) { init(_n); }
-        void init(int _n) {
-            n = _n;
-            c.assign(n + 1, 0);
-        }
-        void add(int p, int v) {
-            for (++p; p <= n; p += p & -p) c[p] += v;
-        }
-        int pres(int p) const {
-            int s = 0;
-            for (++p; p > 0; p &= p - 1) s += c[p];
-            return s;
-        }
-        int query(int l, int r) const {
-            return pres(r) - (l ? pres(l - 1) : 0);
-        }
-    };
+    StaticDistinct() = default;
+    StaticDistinct(const std::vector<ll>& nums) { init(nums); }
 
-    int n;
-    vector<ll> a, vals;
-    vector<int> ca;
-    vector<Query> qs;
-
-    StaticDistinct() {}
-    StaticDistinct(const vector<ll>& nums) {
-        init(nums);
-    }
-    void init(const vector<ll>& nums) {
-        a = nums;
-        n = a.size();
-        vals = a;
-        sort(vals.begin(), vals.end());
-        vals.erase(unique(vals.begin(), vals.end()), vals.end());
-        ca.resize(n);
-        for (int i = 0; i < n; ++i) ca[i] = lower_bound(vals.begin(), vals.end(), a[i]) - vals.begin();
-        qs.clear();
-    }
-    int add_query(int l, int r) {
-        l = max(l, 0), r = min(r, n - 1);
-        int id = qs.size();
-        if (l > r) qs.push_back({0, -1, id});
-        else qs.push_back({l, r, id});
-        return id;
-    }
-    vector<int> solve() const {
-        vector<Query> ord = qs;
-        sort(ord.begin(), ord.end(), [](const Query& x, const Query& y) {
-            return x.r < y.r;
-        });
-        vector<int> ans(qs.size(), 0);
-        vector<int> last(vals.size(), -1);
-        BIT bit(n);
-        int cur = 0;
-        while (cur < (int)ord.size() && ord[cur].r < 0) ++cur;
+    void init(const std::vector<ll>& nums) {
+        n = nq::index_size(nums.size());
+        queries.clear();
+        previous.clear();
+        ordered = n < 2 || monotone(nums);
+        if (ordered) {
+            auto equal = std::adjacent_find(nums.begin(), nums.end());
+            if (equal != nums.end()) {
+                previous.resize(n);
+                for (int i = 1; i < n; ++i) previous[i] = previous[i - 1] + (nums[i - 1] != nums[i]);
+            }
+            if (previous.empty()) std::vector<int>().swap(previous);
+            return;
+        }
+        std::unordered_map<ll, int, nq::Hash64> last;
+        last.reserve(n);
         for (int i = 0; i < n; ++i) {
-            int x = ca[i];
-            if (last[x] != -1) bit.add(last[x], -1);
-            bit.add(i, 1);
-            last[x] = i;
-            while (cur < (int)ord.size() && ord[cur].r == i) {
-                if (ord[cur].l <= ord[cur].r) ans[ord[cur].id] = bit.query(ord[cur].l, ord[cur].r);
-                ++cur;
+            auto [it, fresh] = last.try_emplace(nums[i], i);
+            if (!fresh) {
+                if (previous.empty()) previous.assign(n, -1);
+                previous[i] = it->second;
+                it->second = i;
             }
         }
-        return ans;
+        if (previous.empty()) std::vector<int>().swap(previous);
     }
-    vector<int> solve_distinct() const {
-        return solve();
+
+    int add_query(int l, int r) {
+        int id = nq::index_size(queries.size());
+        queries.push_back({std::max(l, 0), std::min(r, n - 1)});
+        return id;
+    }
+
+    std::vector<int> solve_distinct() const {
+        std::vector<int> result(queries.size());
+        if (!n || queries.empty()) return result;
+        if (previous.empty()) {
+            for (size_t i = 0; i < queries.size(); ++i) {
+                auto [l, r] = queries[i];
+                if (l <= r) result[i] = r - l + 1;
+            }
+            return result;
+        }
+        if (ordered) {
+            for (size_t i = 0; i < queries.size(); ++i) {
+                auto [l, r] = queries[i];
+                if (l <= r) result[i] = previous[r] - previous[l] + 1;
+            }
+            return result;
+        }
+        int first = n, last = -1;
+        ll total = 0;
+        for (auto [l, r] : queries) if (l <= r) {
+            first = std::min(first, l);
+            last = std::max(last, r);
+            total += r - l + 1;
+        }
+        if (last < 0) return result;
+        if (total <= last - first + 1) {
+            for (size_t i = 0; i < queries.size(); ++i) {
+                auto [l, r] = queries[i];
+                for (int p = l; p <= r; ++p) result[i] += previous[p] < l;
+            }
+            return result;
+        }
+        std::vector<int> head(last - first + 1, -1), next(queries.size());
+        for (int i = 0; i < int(queries.size()); ++i) {
+            auto [l, r] = queries[i];
+            if (l > r) continue;
+            next[i] = head[r - first];
+            head[r - first] = i;
+        }
+        nq::CountFenwick duplicates(last - first + 1);
+        int total_duplicates = 0;
+        for (int r = first; r <= last; ++r) {
+            if (previous[r] >= first) {
+                ++total_duplicates;
+                duplicates.add(previous[r] - first, 1);
+            }
+            for (int i = head[r - first]; i != -1; i = next[i]) {
+                int l = queries[i].first;
+                result[i] = (r - l + 1) - (total_duplicates - duplicates.prefix(l - first));
+            }
+        }
+        return result;
+    }
+
+private:
+    int n = 0;
+    bool ordered = false;
+    std::vector<int> previous;
+    std::vector<std::pair<int, int>> queries;
+
+    static bool monotone(const std::vector<ll>& nums) {
+        bool ascending = nums.front() <= nums.back();
+        if (ascending) {
+            return std::adjacent_find(nums.begin(), nums.end(),
+                                      [](ll a, ll b) { return a > b; }) == nums.end();
+        }
+        return std::adjacent_find(nums.begin(), nums.end(),
+                                  [](ll a, ll b) { return a < b; }) == nums.end();
     }
 };
+
+#endif

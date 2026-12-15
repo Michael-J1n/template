@@ -1,76 +1,44 @@
-#include <bits/stdc++.h>
-using namespace std;
+#ifndef NQ_POINT_INVERSION_ONLINE_CPP
+#define NQ_POINT_INVERSION_ONLINE_CPP
 
-/*
-PointInversionOnline：单点修改 + 区间逆序对，在线，0-based，闭区间 [l,r]。
+#include "inversion_count.hpp"
 
-这是正确优先的通用模板：
-1. set/add 单点修改 O(1)。
-2. inversion_count(l,r)：取出区间后归并计数，O(len loglen)。
-
-动态区间逆序对没有像 sum/max/kth 那样短小稳定的通用最优模板；
-极限题通常需要结合数据范围写专门分块/离线分治。
-*/
-
+// Point edits take O(1). Exact online queries take O(len log(len+1)).
 struct PointInversionOnline {
     using ll = long long;
-    static constexpr int S = 32;
-    int n;
-    vector<ll> a;
-    mutable vector<ll> buf, tmp;
+    PointInversionOnline() = default;
+    PointInversionOnline(const std::vector<ll>& nums) { init(nums); }
 
-    PointInversionOnline() {}
-    PointInversionOnline(const vector<ll>& nums) {
-        init(nums);
+    void init(const std::vector<ll>& nums) {
+        nq::index_size(nums.size());
+        values = nums;
     }
-    void init(const vector<ll>& nums) {
-        a = nums;
-        n = a.size();
-        buf.reserve(n);
-        tmp.reserve(n);
-    }
+
+    ll at(int p) const { return values[p]; }
     void set(int p, ll v) {
-        if (p < 0 || p >= n) return;
-        if (a[p] == v) return;
-        a[p] = v;
+        if (p >= 0 && p < int(values.size())) values[p] = v;
     }
-    void add(int p, ll v) {
-        if (p < 0 || p >= n || !v) return;
-        a[p] += v;
+    void add(int p, ll delta) {
+        if (p >= 0 && p < int(values.size())) values[p] += delta;
     }
-    long long cdq_inv(vector<ll>& v, vector<ll>& tmp, int L, int R) const {
-        if (R - L <= S) {
-            long long res = 0;
-            for (int i = L; i < R; ++i) {
-                for (int j = i + 1; j < R; ++j) res += v[i] > v[j];
-            }
-            for (int i = L + 1; i < R; ++i) {
-                ll x = v[i];
-                int j = i - 1;
-                while (j >= L && v[j] > x) v[j + 1] = v[j], --j;
-                v[j + 1] = x;
-            }
-            return res;
-        }
-        int M = (L + R) >> 1;
-        long long res = cdq_inv(v, tmp, L, M) + cdq_inv(v, tmp, M, R);
-        int i = L, j = M, k = L;
-        while (i < M && j < R) {
-            if (v[i] <= v[j]) tmp[k++] = v[i++];
-            else res += M - i, tmp[k++] = v[j++];
-        }
-        while (i < M) tmp[k++] = v[i++];
-        while (j < R) tmp[k++] = v[j++];
-        copy(tmp.begin() + L, tmp.begin() + R, v.begin() + L);
-        return res;
+
+    template<class Emit>
+    void for_each_value(int l, int r, Emit emit) const {
+        l = std::max(l, 0);
+        r = std::min(r, int(values.size()) - 1);
+        for (int p = l; p <= r; ++p) emit(values[p]);
     }
-    long long inversion_count(int l, int r) const {
-        l = max(l, 0), r = min(r, n - 1);
-        if (l > r) return 0;
-        int m = r - l + 1;
-        buf.resize(m);
-        tmp.resize(m);
-        copy(a.begin() + l, a.begin() + r + 1, buf.begin());
-        return cdq_inv(buf, tmp, 0, m);
+
+    ll inversion_count(int l, int r, bool reverse = false) const {
+        l = std::max(l, 0);
+        r = std::min(r, int(values.size()) - 1);
+        if (l >= r) return 0;
+        return work.solve_range(values.data() + l, values.data() + r + 1, reverse);
     }
+
+private:
+    std::vector<ll> values;
+    mutable nq::InversionWorkspace<ll> work;
 };
+
+#endif

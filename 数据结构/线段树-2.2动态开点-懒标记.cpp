@@ -55,8 +55,14 @@ struct DynamicSegTree {
     DynamicSegTree(T _L, T _R) { init(_L, _R); }
     void init(T _L, T _R) {
         L = _L, R = _R;
-        tr.clear(); tr.reserve(1 << 20); tr.push_back(E);
-        tag.clear(); tag.reserve(1 << 20); tag.push_back(tag_e);
+        size_t capacity = 1 << 20;
+        if constexpr (is_integral_v<T>) {
+            using U = make_unsigned_t<common_type_t<T, int>>;
+            U span = U(R) - U(L);
+            if (span < capacity / 2) capacity = 2 * (size_t(span) + 1);
+        }
+        tr.clear(); tr.reserve(capacity); tr.push_back(E);
+        tag.clear(); tag.reserve(capacity); tag.push_back(tag_e);
         rt = new_node(L, R);
     }
     int new_node(T l, T r) {
@@ -128,11 +134,23 @@ struct DynamicSegTree {
     Node query(int u, T l, T r, T ql, T qr) {
         if (!u) return Z(max(l, ql), min(r, qr));
         if (ql <= l && r <= qr) return tr[u];
-        pushdown(u, l, r);
         T mid = midpoint(l, r);
-        if (qr <= mid) return query(tr[u].ls, l, mid, ql, qr);
-        if (ql > mid) return query(tr[u].rs, mid + 1, r, ql, qr);
-        return merge(query(tr[u].ls, l, mid, ql, qr), query(tr[u].rs, mid + 1, r, ql, qr));
+        Node res;
+        if (qr <= mid) res = query(tr[u].ls, l, mid, ql, qr);
+        else if (ql > mid) res = query(tr[u].rs, mid + 1, r, ql, qr);
+        else res = merge(query(tr[u].ls, l, mid, ql, qr), query(tr[u].rs, mid + 1, r, ql, qr));
+        if (tag[u] != tag_e) {
+            // 用 0 号槽调用 apply，查询结束后还原。
+            Node saved = tr[0];
+            T saved_tag = tag[0];
+            tr[0] = res;
+            tag[0] = tag_e;
+            apply(0, max(l, ql), min(r, qr), tag[u]);
+            res = tr[0];
+            tr[0] = saved;
+            tag[0] = saved_tag;
+        }
+        return res;
     }
     Node query(T l, T r) {
         if (l > r) return E;

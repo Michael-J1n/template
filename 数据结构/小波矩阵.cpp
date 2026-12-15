@@ -21,7 +21,7 @@ using namespace std;
  * 适用：静态数组上的区间顺序统计、值域计数、前驱后继查询。
  *
  * 复杂度：
- * 建树 O(n log n + n log m)，空间 O(n log m)
+ * 建树 O(n log n + n log(m+1))，索引空间 O(n log(m+1)) bits，另存 m 个离散化值。
  * 单次查询 O(log m)，m 为不同值个数。
  *
  * 前置条件：构造数组非空；查询区间合法且非空；kth 的 k 位于 [1, r-l+1]。
@@ -35,7 +35,7 @@ struct WaveletMatrix {
         vector<int> pre;
         BitVector() {}
         BitVector(int n) {
-            int m = (n + 63) >> 6;
+            size_t m = (size_t(n) + 63) >> 6;
             bits.assign(m + 1, 0);
             pre.assign(m + 1, 0);
         }
@@ -59,11 +59,13 @@ struct WaveletMatrix {
         n = a.size(); vals = a;
         sort(vals.begin(), vals.end()); vals.erase(unique(vals.begin(), vals.end()), vals.end());
         m = vals.size(); LOG = 0;
+        if (vals.size() < vals.capacity() / 2) vals.shrink_to_fit();
+        find_contiguous();
         while ((1LL << LOG) < m) ++LOG;
         pre.clear(); mid.clear();
         if (!LOG) return;
         vector<int> cur(n);
-        for (int i = 0; i < n; ++i) cur[i] = std::lower_bound(vals.begin(), vals.end(), a[i]) - vals.begin();
+        for (int i = 0; i < n; ++i) cur[i] = id_bound<false>(a[i]);
         vector<T>().swap(a);
         pre.resize(LOG); mid.resize(LOG);
         vector<int> nxt(n);
@@ -93,19 +95,13 @@ struct WaveletMatrix {
     int count_id_less(int l, int r, int x) const {
         if (x <= 0) return 0;
         if (x >= m) return r - l + 1;
-        int res = 0;
-        for (int d = 0; d < LOG; ++d) {
-            int zl = pre[d].rank0(l), zr = pre[d].rank0(r + 1);
-            if ((x >> (LOG - 1 - d)) & 1) res += zr - zl, l = mid[d] + l - zl, r = mid[d] + r - zr;
-            else l = zl, r = zr - 1;
-        }
-        return res;
+        return count_less_from(0, l, r + 1, x);
     }
-    int lt_cnt(int l, int r, T x) const { return count_id_less(l, r, std::lower_bound(vals.begin(), vals.end(), x) - vals.begin()); }
-    int le_cnt(int l, int r, T x) const { return count_id_less(l, r, std::upper_bound(vals.begin(), vals.end(), x) - vals.begin()); }
+    int lt_cnt(int l, int r, T x) const { return count_id_less(l, r, id_bound<false>(x)); }
+    int le_cnt(int l, int r, T x) const { return count_id_less(l, r, id_bound<true>(x)); }
     int cnt_range(int l, int r, T x, T y) const {
         if (y < x) return 0;
-        return le_cnt(l, r, y) - lt_cnt(l, r, x);
+        return count_id_range(l, r + 1, id_bound<false>(x), id_bound<true>(y));
     }
     int rank(int l, int r, T x) const { return lt_cnt(l, r, x) + 1; }
     T pre_val(int l, int r, T x) const {
@@ -124,4 +120,51 @@ struct WaveletMatrix {
         return kth(l, r, k);
     }
     T nxt_val(int l, int r, T x) const { return upper_bound(l, r, x); }
+
+private:
+    bool contiguous = false;
+
+    void find_contiguous() {
+        if constexpr (is_integral_v<T> && sizeof(T) <= sizeof(unsigned long long)) {
+            using U = unsigned long long;
+            contiguous = !vals.empty() && U(vals.back()) - U(vals.front()) == vals.size() - 1;
+        }
+    }
+    template<bool Inclusive>
+    int id_bound(T x) const {
+        if (vals.empty() || x < vals.front()) return 0;
+        if (x > vals.back()) return m;
+        if constexpr (is_integral_v<T> && sizeof(T) <= sizeof(unsigned long long)) {
+            using U = unsigned long long;
+            if (contiguous) return int(U(x) - U(vals.front())) + Inclusive;
+        }
+        if constexpr (Inclusive) return std::upper_bound(vals.begin(), vals.end(), x) - vals.begin();
+        else return std::lower_bound(vals.begin(), vals.end(), x) - vals.begin();
+    }
+    int count_less_from(int d, int l, int r, int id) const {
+        int res = 0;
+        for (; d < LOG && l < r; ++d) {
+            int zl = pre[d].rank0(l), zr = pre[d].rank0(r);
+            if ((id >> (LOG - 1 - d)) & 1) {
+                res += zr - zl;
+                l = mid[d] + l - zl; r = mid[d] + r - zr;
+            } else l = zl, r = zr;
+        }
+        return res;
+    }
+    int count_id_range(int l, int r, int lo, int hi) const {
+        if (lo >= hi) return 0;
+        if (!lo) return count_id_less(l, r - 1, hi);
+        if (hi == m) return r - l - count_id_less(l, r - 1, lo);
+        int split = LOG - int(bit_width(unsigned(lo ^ hi)));
+        for (int d = 0; d < split && l < r; ++d) {
+            int zl = pre[d].rank0(l), zr = pre[d].rank0(r);
+            if ((lo >> (LOG - 1 - d)) & 1) l = mid[d] + l - zl, r = mid[d] + r - zr;
+            else l = zl, r = zr;
+        }
+        if (l == r) return 0;
+        int zl = pre[split].rank0(l), zr = pre[split].rank0(r);
+        return zr - zl - count_less_from(split + 1, zl, zr, lo) +
+               count_less_from(split + 1, mid[split] + l - zl, mid[split] + r - zr, hi);
+    }
 };

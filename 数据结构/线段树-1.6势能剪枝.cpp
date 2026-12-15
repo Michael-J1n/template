@@ -58,9 +58,9 @@ struct SegTree {
     int n;
     vector<Node> tr;
     SegTree() : n(0) {}
-    SegTree(int _n) : n(_n) { tr.assign(n * 4 + 5, Z); }
+    SegTree(int _n) : n(_n) { tr.assign(2 * bit_ceil(size_t(n)), Z); }
     SegTree(const vector<T>& a) : n(a.size()) {
-        tr.assign(n * 4 + 5, E);
+        tr.assign(2 * bit_ceil(size_t(n)), E);
         build(1, 0, n - 1, a);
     }
     void pushup(int u) { tr[u] = merge(tr[u << 1], tr[u << 1 | 1]); }
@@ -83,7 +83,12 @@ struct SegTree {
         set(1, 0, n - 1, p, v);
     }
     void modify(int u, int l, int r, int ql, int qr, T x) {
-        if (skip(u, x)) return;
+        if (skip(u, x)) {
+            // 对含负数的区间再核对最小值，保留可替换的 skip/op。
+            if constexpr (requires { tr[u].mn >= 0; op(tr[u].mn, x) == tr[u].mn; }) {
+                if (tr[u].mn >= 0 || op(tr[u].mn, x) == tr[u].mn) return;
+            } else return;
+        }
         if (l == r) return leaf(u, l, op(tr[u].sum, x));
         int mid = (l + r) >> 1;
         if (ql <= mid) modify(u << 1, l, mid, ql, qr, x);

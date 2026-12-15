@@ -1,118 +1,158 @@
-#include <bits/stdc++.h>
-using namespace std;
+#ifndef NQ_STATIC_MODE_BLOCK_CPP
+#define NQ_STATIC_MODE_BLOCK_CPP
 
-/*
-StaticModeBlock：静态区间众数，0-based，闭区间 [l,r]。
+#include "mo_support.hpp"
 
-经典分块：
-1. 离散化值域。
-2. best[i][j] 预处理完整块 [i,j] 的众数。
-3. 查询时取中间完整块众数作为候选，再暴力两侧散块元素修正。
-
-约定：次数相同取值最小的众数。
-
-复杂度：
-1. build：O(n * n/B + V * n/B)。
-2. query：O(Blogn)。
-
-B 可手动传入；默认 sqrt(n)。
-*/
-
+// Precomputed modes for whole blocks, plus occurrence jumps at the edges.
 struct StaticModeBlock {
     using ll = long long;
-    int n, B, m;
-    vector<ll> vals;
-    vector<int> a, bel, lb, rb;
-    vector<vector<int>> pos;
-    vector<int> best;
-    vector<int> vis;
-    int timer = 0;
+    StaticModeBlock() = default;
+    StaticModeBlock(const std::vector<ll>& nums, int block = 0) { init(nums, block); }
 
-    StaticModeBlock() {}
-    StaticModeBlock(const vector<ll>& nums, int _B = 0) {
-        init(nums, _B);
-    }
-    int isqrt(int x) const {
-        int l = 0, r = min(x, 46340), ans = 0;
-        while (l <= r) {
-            int mid = (l + r) >> 1;
-            if (1LL * mid * mid <= x) ans = mid, l = mid + 1;
-            else r = mid - 1;
-        }
-        return ans;
-    }
-    int& best_at(int l, int r) {
-        return best[l * m + r];
-    }
-    int best_at(int l, int r) const {
-        return best[l * m + r];
-    }
-    void init(const vector<ll>& nums, int _B = 0) {
-        n = nums.size();
-        vals = nums;
-        sort(vals.begin(), vals.end());
-        vals.erase(unique(vals.begin(), vals.end()), vals.end());
+    void init(const std::vector<ll>& nums, int block = 0) {
+        n = nq::index_size(nums.size());
+        width = block > 0 ? block : int(std::sqrt(std::max(1, n))) + 1;
+        blocks = n / width + (n % width != 0);
+        values = nq::unique_values(nums);
         a.resize(n);
-        for (int i = 0; i < n; ++i) a[i] = lower_bound(vals.begin(), vals.end(), nums[i]) - vals.begin();
-        int V = vals.size();
-        pos.assign(V, {});
-        for (int i = 0; i < n; ++i) pos[a[i]].emplace_back(i);
-
-        B = _B ? _B : max(1, isqrt(max(1, n)) + 1);
-        m = (n + B - 1) / B;
-        bel.resize(n);
-        lb.resize(m);
-        rb.resize(m);
-        for (int b = 0; b < m; ++b) {
-            lb[b] = b * B;
-            rb[b] = min(n, (b + 1) * B) - 1;
-            for (int i = lb[b]; i <= rb[b]; ++i) bel[i] = b;
+        offsets.assign(values.size() + 1, 0);
+        for (int i = 0; i < n; ++i) {
+            a[i] = nq::value_rank(values, nums[i]);
+            ++offsets[a[i] + 1];
+        }
+        for (size_t i = 1; i < offsets.size(); ++i) offsets[i] += offsets[i - 1];
+        auto current = offsets;
+        occurrence.resize(n);
+        rank.resize(n);
+        for (int i = 0; i < n; ++i) {
+            rank[i] = current[a[i]]++;
+            occurrence[rank[i]] = i;
         }
 
-        best.assign(m * m, -1);
-        vector<int> cnt(V, 0);
-        for (int l = 0; l < m; ++l) {
-            fill(cnt.begin(), cnt.end(), 0);
-            int cur = -1;
-            for (int r = l; r < m; ++r) {
-                for (int i = lb[r]; i <= rb[r]; ++i) {
-                    int x = a[i], c = ++cnt[x];
-                    if (cur == -1 || c > cnt[cur] || (c == cnt[cur] && vals[x] < vals[cur])) cur = x;
+        runs.clear();
+        for (int i = 0; i < n;) {
+            int x = a[i], len = frequency(x);
+            if (occurrence[offsets[x]] != i || occurrence[offsets[x + 1] - 1] != i + len - 1) {
+                runs.clear();
+                break;
+            }
+            runs.push_back(i);
+            i += len;
+        }
+        if (!runs.empty()) {
+            size_t size = runs.size();
+            best.resize(2 * size);
+            for (size_t i = 0; i < size; ++i) best[size + i] = a[runs[i]];
+            for (size_t i = size - 1; i; --i) best[i] = better(best[2 * i], best[2 * i + 1]);
+            return;
+        }
+
+        if (blocks <= 2) {
+            best.clear();
+            return;
+        }
+        best.resize(row_begin(blocks - 1));
+        std::vector<int> count(values.size());
+        for (int l = 1; l + 1 < blocks; ++l) {
+            std::fill(count.begin(), count.end(), 0);
+            int winner = a[start(l)], frequency = 0;
+            for (int r = l; r + 1 < blocks; ++r) {
+                int end = after(r);
+                for (int i = start(r); i < end; ++i) {
+                    int x = a[i], c = ++count[x];
+                    if (c > frequency || (c == frequency && x < winner)) {
+                        winner = x;
+                        frequency = c;
+                    }
                 }
-                best_at(l, r) = cur;
+                best[row_begin(l) + (r - l)] = winner;
             }
         }
-        vis.assign(V, 0);
     }
+
     int count_id(int id, int l, int r) const {
-        const auto& v = pos[id];
-        return upper_bound(v.begin(), v.end(), r) - lower_bound(v.begin(), v.end(), l);
+        auto left = occurrence.begin() + offsets[id];
+        auto right = occurrence.begin() + offsets[id + 1];
+        return int(std::upper_bound(left, right, r) - std::lower_bound(left, right, l));
     }
-    pair<ll, int> mode_pair(int l, int r) {
-        l = max(l, 0), r = min(r, n - 1);
-        if (l > r) return {0, 0};
-        int bl = bel[l], br = bel[r];
-        int ans = -1, ansCnt = 0;
-        auto check = [&](int x) {
-            if (vis[x] == timer) return;
-            vis[x] = timer;
-            int c = count_id(x, l, r);
-            if (ans == -1 || c > ansCnt || (c == ansCnt && vals[x] < vals[ans])) ans = x, ansCnt = c;
+
+    std::pair<ll, int> mode_pair(int l, int r) const {
+        l = std::max(l, 0);
+        r = std::min(r, n - 1);
+        if (l > r) return {};
+        if (!runs.empty()) return mode_runs(l, r);
+        int left = l / width, right = r / width;
+        int winner = int(values.size()), count = 0;
+        if (left + 1 < right) {
+            winner = best[row_begin(left + 1) + (right - left - 2)];
+            count = count_id(winner, l, r);
+        }
+        auto check_left = [&](int i) {
+            int x = a[i], p = rank[i], end = offsets[x + 1];
+            if (p > offsets[x] && occurrence[p - 1] >= l) return;
+            int need = std::max(1, count + (x >= winner));
+            if (need > end - p || occurrence[p + need - 1] > r) return;
+            while (need < end - p && occurrence[p + need] <= r) ++need;
+            winner = x;
+            count = need;
         };
-        if (++timer == INT_MAX) {
-            fill(vis.begin(), vis.end(), 0);
-            timer = 1;
-        }
-        if (bl + 1 <= br - 1) check(best_at(bl + 1, br - 1));
-        if (bl == br) {
-            for (int i = l; i <= r; ++i) check(a[i]);
+        auto check_right = [&](int i) {
+            int x = a[i], p = rank[i], begin = offsets[x];
+            if (p + 1 < offsets[x + 1] && occurrence[p + 1] <= r) return;
+            int need = std::max(1, count + (x >= winner));
+            if (need > p - begin + 1 || occurrence[p - need + 1] < l) return;
+            while (need <= p - begin && occurrence[p - need] >= l) ++need;
+            winner = x;
+            count = need;
+        };
+        if (left == right) {
+            for (int i = l; i <= r; ++i) check_left(i);
         } else {
-            for (int i = l; i <= rb[bl]; ++i) check(a[i]);
-            for (int i = lb[br]; i <= r; ++i) check(a[i]);
+            for (int i = l; i < after(left); ++i) check_left(i);
+            for (int i = r; i >= start(right); --i) check_right(i);
         }
-        return ans == -1 ? pair<ll, int>{0, 0} : pair<ll, int>{vals[ans], ansCnt};
+        return {values[winner], count};
     }
-    ll mode(int l, int r) {
-        return mode_pair(l, r).first;
+
+    ll mode(int l, int r) const { return mode_pair(l, r).first; }
+
+private:
+    int n = 0, width = 1, blocks = 0;
+    std::vector<ll> values;
+    std::vector<int> a, offsets, occurrence, rank, best, runs;
+
+    int frequency(int id) const { return offsets[id + 1] - offsets[id]; }
+
+    int better(int x, int y) const {
+        int cx = frequency(x), cy = frequency(y);
+        if (cx != cy) return cx > cy ? x : y;
+        return std::min(x, y);
+    }
+
+    std::pair<ll, int> mode_runs(int l, int r) const {
+        if (a[l] == a[r]) return {values[a[l]], r - l + 1};
+        auto left = std::upper_bound(runs.begin(), runs.end(), l);
+        auto right = std::upper_bound(left, runs.end(), r) - 1;
+        int winner = a[l], count = *left - l;
+        auto check = [&](int x, int c) {
+            if (c > count || (c == count && x < winner)) winner = x, count = c;
+        };
+        check(a[r], r - *right + 1);
+        size_t first = runs.size() + (left - runs.begin()), last = runs.size() + (right - runs.begin());
+        while (first < last) {
+            if (first & 1) { int x = best[first++]; check(x, frequency(x)); }
+            if (last & 1) { int x = best[--last]; check(x, frequency(x)); }
+            first >>= 1, last >>= 1;
+        }
+        return {values[winner], count};
+    }
+
+    int start(int block) const { return block * width; }
+    int after(int block) const { return int(std::min<ll>(n, ll(block + 1) * width)); }
+    size_t row_begin(int l) const {
+        size_t i = l - 1;
+        return i * (2 * size_t(blocks - 2) - i + 1) / 2;
     }
 };
+
+#endif

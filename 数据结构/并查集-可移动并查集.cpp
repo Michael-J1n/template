@@ -4,7 +4,7 @@ using namespace std;
 /**
  * 可移动并查集
  *
- * id[x] 代表逻辑点 x 当前对应的五里店
+ * id[x] 代表逻辑点 x 当前对应的物理点
  * 
  * 支持：
  * root(x)：找到 x 所在集合的根
@@ -17,9 +17,11 @@ using namespace std;
 struct MovableUFS {
     int tot, cc;
     vector<int> pa, sz, id;
+    vector<unsigned char> height; // 物理树的秩，不随逻辑点移出而减少
     MovableUFS(int n, int expected_extra = 0) : tot(n), cc(n) {
-        pa.reserve(n + expected_extra), sz.reserve(n + expected_extra);
-        pa.resize(n), sz.resize(n), id.resize(n);
+        size_t cap = size_t(n) + expected_extra;
+        pa.reserve(cap), sz.reserve(cap), height.reserve(cap);
+        pa.resize(n), sz.resize(n), id.resize(n), height.resize(n);
         for (int i = 0; i < n; ++i) pa[i] = id[i] = i, sz[i] = 1;
     }
     int find(int x) {  // find root for physical point
@@ -32,7 +34,8 @@ struct MovableUFS {
     void unite(int x, int y) {
         int px = root(x), py = root(y);
         if (px == py) return;
-        if (sz[px] < sz[py]) swap(px, py);
+        if (height[px] < height[py]) swap(px, py);
+        if (height[px] == height[py]) ++height[px];
         pa[py] = px;
         sz[px] += sz[py], sz[py] = 0, --cc;
     }
@@ -43,7 +46,8 @@ struct MovableUFS {
         if (sz[px] == 0) --cc;
         int z = tot; ++tot;
         id[x] = z;                                // logical point x corresponds to physical point z
-        pa.emplace_back(py), sz.emplace_back(0);  // pa[z] = py, sz[z] is meaningless since z is not root
+        if (!height[py]) height[py] = 1;
+        pa.emplace_back(py), sz.emplace_back(0), height.emplace_back(0);  // pa[z] = py, sz[z] is meaningless since z is not root
         return true;
     }
     bool split(int x) {
@@ -53,7 +57,7 @@ struct MovableUFS {
         ++cc;
         int z = tot; ++tot;
         id[x] = z;                                // logical point x corresponds to physical point z
-        pa.emplace_back(z), sz.emplace_back(1);   // z is a new root with one logical point
+        pa.emplace_back(z), sz.emplace_back(1), height.emplace_back(0);   // z is a new root with one logical point
         return true;
     }
     bool check(int x, int y) {

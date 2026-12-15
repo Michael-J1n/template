@@ -30,21 +30,13 @@ struct TopKFrq {
     void adjust() {
         while (!out.empty() && in.size() < K) {
             auto it = out.begin();
-            pair<int, int> key = *it;
-            out.erase(it);
-            in.insert(key);
-            int x = -key.second;
-            int f = cnt[x];
-            sum += 1LL * f * x;
+            sum += weight(*it);
+            in.insert(out.extract(it));
         }
         while (in.size() > K) {
             auto it = prev(in.end());
-            pair<int, int> key = *it;
-            in.erase(it);
-            out.insert(key);
-            int x = -key.second;
-            int f = cnt[x];
-            sum -= 1LL * f * x;
+            sum -= weight(*it);
+            out.insert(in.extract(it));
         }
     }
     void add_key(pair<int, int> key, int f, int x) {
@@ -65,31 +57,40 @@ struct TopKFrq {
         adjust();
     }
     void insert(int x) {
-        int f_old = cnt[x];
-        if (f_old) del_key(make_key(f_old, x), f_old, x);
-        int f_new = f_old + 1;
-        cnt[x] = f_new;
-        add_key(make_key(f_new, x), f_new, x);
+        int& f = cnt[x];
+        int old = f++;
+        if (old) change_key(x, old, f);
+        else add_key(make_key(f, x), f, x);
     }
     void erase(int x) {
         auto it = cnt.find(x);
         if (it == cnt.end()) return;
-        int f_old = it->second;
-        del_key(make_key(f_old, x), f_old, x);
-        int f_new = f_old - 1;
-        if (f_new == 0) cnt.erase(it);
-        else {
-            cnt[x] = f_new;
-            add_key(make_key(f_new, x), f_new, x);
-        }
+        int old = it->second--;
+        change_key(x, old, old - 1);
+        if (old == 1) cnt.erase(it);
     }
     pair<int, int> get_kth() const {
         auto key = *prev(in.end());
         int x = -key.second;
-        int f = cnt.at(x);
-        return {x, f};
+        return {x, sign * key.first};
     }
     long long query() const { return sum; }
+private:
+    long long weight(pair<int, int> key) const { return -1LL * sign * key.first * key.second; }
+
+    void change_key(int x, int old, int count) {
+        auto key = make_key(old, x);
+        bool outside = !out.empty() && key >= *out.begin();
+        auto& src = outside ? out : in;
+        auto node = src.extract(key);
+        if (!outside) sum -= weight(key);
+        if (count) {
+            node.value() = key = make_key(count, x);
+            if (!out.empty() && key >= *out.begin()) out.insert(move(node));
+            else in.insert(move(node)), sum += weight(key);
+        }
+        adjust();
+    }
 };
 
 
@@ -97,8 +98,11 @@ struct TopKFrq {
  * 长度为 sz 的滑窗动态求前 k 小/大的频率（的元素的和）；sign=1:小, sign=-1:大
  * */
 vector<long long> slideWindow(vector<int>& nums, int sz, int k, int sign) {
+    int windows = max(0, int(nums.size()) - sz + 1);
+    if (!k && sz > 0) return vector<long long>(windows);
     TopKFrq s(k, sign);
     vector<long long> res;
+    res.reserve(windows);
     for (int i = 0; i < nums.size(); ++i) {
         int id = i - sz;
         if (id >= 0) s.erase(nums[id]);

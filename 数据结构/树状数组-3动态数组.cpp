@@ -24,11 +24,7 @@ struct DynamicBIT {
     vector<int> c;  // c[i] = sum of alive[i-lowbit(i)..i-1]
     DynamicBIT(int _n) : n(_n), tot(_n) {
         c.resize(n + 1);
-        for (int i = 1; i <= n; ++i) c[i] = 1;
-        for (int i = 1; i <= n; ++i) {
-            int j = i + (i & -i);
-            if (j <= n) c[j] += c[i];
-        }
+        for (int i = 1; i <= n; ++i) c[i] = i & -i;
     }
     void add(int id, int val) {
         ++id;
@@ -44,7 +40,11 @@ struct DynamicBIT {
         if (l > r) return 0;
         return pref_sum(r) - (l ? pref_sum(l - 1) : 0);
     }
-    int alive(int id) { return range_sum(id, id); }
+    int alive(int id) {
+        int i = id + 1, l = i & (i - 1), cnt = c[i];
+        for (int j = i - 1; j > l; j &= j - 1) cnt -= c[j];
+        return cnt;
+    }
     int size() { return tot; }
     void erase(int id) {
         if (alive(id)) add(id, -1), --tot;
@@ -67,14 +67,16 @@ struct DynamicBIT {
 // 例：约瑟夫环问题，圆环上隔着 m 报数出列：
 void solve() {
     int n, m; cin >> n >> m;
+    --m;
     DynamicBIT tr(n);
     int cur = 0;  // 从哪个存活者开始报数
     while (tr.size()) {
     	int tot = tr.size();
-    	int pos = (cur + m - 1) % tot;  // 需要出列的是第几个人（0-based）
+    	long long pos = cur + 1LL * (m % tot);  // 需要出列的是第几个人（0-based）
+    	if (pos >= tot) pos -= tot;
     	int id = tr.kth(pos + 1);
     	cout << id + 1 << " ";          // 用 kth 和输出编号都转化为 1-based
     	tr.erase(id);
-    	if (tr.size()) cur = pos % tr.size();
+    	cur = pos == tot - 1 ? 0 : pos;
     }
 }

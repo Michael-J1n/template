@@ -14,7 +14,7 @@ using namespace std;
  * to_vec()：返回整段序列
  *
  * 复杂度：
- * 所有修改和单点查询期望 O(log n)
+ * 建树、导出 O(n)，所有修改和单点查询期望 O(log n)
  */
 template<class T>
 struct ImplicitTreap {
@@ -104,21 +104,33 @@ struct ImplicitTreap {
     }
     void build(vector<T>& a) {
         clear();
-        for (auto& x : a) rt = merge(rt, new_node(x));
+        t.reserve(a.size() + 1);
+        // 用 sz 暂存单调栈的上一节点。离栈后子树已完整，可直接更新大小。
+        int top = 0;
+        for (T x : a) {
+            int u = new_node(x), last = 0;
+            while (top && t[top].pri >= t[u].pri) {
+                last = top;
+                top = t[top].sz;
+                pull(last);
+            }
+            t[u].l = last;
+            if (top) t[top].r = u;
+            else rt = u;
+            t[u].sz = top;
+            top = u;
+        }
+        while (top) {
+            int u = top;
+            top = t[u].sz;
+            pull(u);
+        }
     }
     void insert(int p, T x) {
-        int a, b;
-        split(rt, p, a, b);
-        rt = merge(merge(a, new_node(x)), b);
+        int node = new_node(x);
+        rt = insert_at(rt, p, node);
     }
-    void erase(int p) {
-        int a, b, c;
-        split(rt, p, a, b);
-        split(b, 1, b, c);
-        rt = merge(a, c);
-        t[b] = {};
-        free_nodes.emplace_back(b);
-    }
+    void erase(int p) { rt = erase_at(rt, p); }
     void range_reverse(int l, int r) {
         if (r < l) return;
         int a, b, c;
@@ -156,5 +168,33 @@ struct ImplicitTreap {
         res.reserve(size());
         dfs(rt, res);
         return res;
+    }
+private:
+    int insert_at(int u, int p, int node) {
+        if (!u) return node;
+        if (t[node].pri < t[u].pri) {
+            split(u, p, t[node].l, t[node].r);
+            pull(node);
+            return node;
+        }
+        push(u);
+        int left = sz(t[u].l);
+        if (p <= left) t[u].l = insert_at(t[u].l, p, node);
+        else t[u].r = insert_at(t[u].r, p - left - 1, node);
+        pull(u);
+        return u;
+    }
+    int erase_at(int u, int p) {
+        push(u);
+        int left = sz(t[u].l);
+        if (p == left) {
+            int v = merge(t[u].l, t[u].r);
+            free_nodes.emplace_back(u);
+            return v;
+        }
+        if (p < left) t[u].l = erase_at(t[u].l, p);
+        else t[u].r = erase_at(t[u].r, p - left - 1);
+        pull(u);
+        return u;
     }
 };

@@ -36,11 +36,12 @@ using namespace std;
  * dfs(): 在 01 Trie 上进行 DFS 统计的模板
  * 
  * 复杂度：
- * 所有操作 O(B)，空间 O(插入次数 * B)，删除不回收节点，只减少 cnt。
+ * 每次改查 O(B+1)。删除时复用空节点，节点池容量随同时存在的前缀数峰值增长。
  * 
  * 注意：
  * T 应该为 signed 整数类型，常用 int / long long。
  * 模板只适合维护非负数；如果插入负数，rank / kth / prev / lower_bound 的普通整数有序语义不成立。
+ * 插入值须为不超过 B+1 位的非负整数。秩与计数阈值可以超出存储值域，异或查询保留查询值的高位。
  * 自定义 B 时需要保证 0 <= B < numeric_limits<T>::digits，否则移位和返回值语义可能出错。
  * 构造函数第二个参数和 reserve_nodes(cap) 可预留节点容量；clear() 清空但保留容量。
  */
@@ -66,159 +67,52 @@ struct XorTrie {
     void insert(T x) {
         int u = 0;
         ++t[u].cnt;
-        for (int b = B; ~b; --b) {
-            int c = int((U(x) >> b) & 1);
-            if (t[u].ch[c] == -1) t[u].ch[c] = t.size(), t.emplace_back();
-            u = t[u].ch[c], ++t[u].cnt;
+        for (int b = B; b >= 0; --b) {
+            int c = int((U(x) >> b) & 1), v = t[u].ch[c];
+            if (v == -1) v = new_node(), t[u].ch[c] = v;
+            u = v, ++t[u].cnt;
         }
     }
     int count(T x) {
+        if (U(x) >> (B + 1)) return 0;
         int u = 0;
-        for (int b = B; ~b; --b) {
-            int c = int((U(x) >> b) & 1);
-            u = t[u].ch[c];
+        for (int b = B; b >= 0; --b) {
+            u = t[u].ch[(U(x) >> b) & 1];
             if (u == -1) return 0;
         }
         return t[u].cnt;
     }
-    void remove(T x) {
-        if (!count(x)) return;
-        int u = 0;
-        --t[u].cnt;
-        for (int b = B; ~b; --b) {
-            int c = int((U(x) >> b) & 1);
-            u = t[u].ch[c], --t[u].cnt;
-        }
-    }
-    void erase(T x) {
-        int k = count(x), u = 0;
-        if (!k) return;
-        t[u].cnt -= k;
-        for (int b = B; ~b; --b) {
-            int c = int((U(x) >> b) & 1);
-            u = t[u].ch[c], t[u].cnt -= k;
-        }
-    }
+    void remove(T x) { erase_path(x, false); }
+    void erase(T x) { erase_path(x, true); }
     T kth(int k) {
         if (k <= 0 || k > t[0].cnt) return numeric_limits<T>::min();
-        int u = 0;
-        T res = 0;
-        for (int b = B; ~b; --b) {
-            int l = t[u].ch[0], lc = (l == -1 ? 0 : t[l].cnt);
-            if (k <= lc) u = l;
-            else k -= lc, u = t[u].ch[1], res |= T(U(1) << b);
-        }
-        return res;
+        return select_xor(0, k);
     }
-    int rank(T x) {
-        int u = 0, res = 0;
-        for (int b = B; ~b; --b) {
-            if (u == -1) break;
-            int c = int((U(x) >> b) & 1);
-            if (c) {
-                int l = t[u].ch[0];
-                if (l != -1) res += t[l].cnt;
-            }
-            u = t[u].ch[c];
-        }
-        return res;
-    }
+    int rank(T x) { return order<false>(x); }
     T query_max(T x) {
-        if (!t[0].cnt) return numeric_limits<T>::min();
-        int u = 0;
-        T res = 0;
-        for (int b = B; ~b; --b) {
-            int c = int((U(x) >> b) & 1), v = t[u].ch[c ^ 1];
-            if (v != -1 && t[v].cnt > 0) res |= T(U(1) << b), u = v;
-            else u = t[u].ch[c];
-        }
-        return res;
+        return t[0].cnt ? T(x ^ greedy(x, 1)) : numeric_limits<T>::min();
     }
-    T query_max_val(T x) {
-        if (!t[0].cnt) return T(-1);
-        int u = 0;
-        T y = 0;
-        for (int b = B; ~b; --b) {
-            int c = int((U(x) >> b) & 1), w = c ^ 1, v = t[u].ch[w], bit;
-            if (v != -1 && t[v].cnt > 0) bit = w, u = v;
-            else bit = c, u = t[u].ch[c];
-            y |= T(U(bit) << b);
-        }
-        return y;
-    }
+    T query_max_val(T x) { return t[0].cnt ? greedy(x, 1) : T(-1); }
     T query_min(T x) {
-        if (!t[0].cnt) return numeric_limits<T>::max();
-        int u = 0;
-        T res = 0;
-        for (int b = B; ~b; --b) {
-            int c = int((U(x) >> b) & 1), v = t[u].ch[c];
-            if (v != -1 && t[v].cnt > 0) u = v;
-            else u = t[u].ch[c ^ 1], res |= T(U(1) << b);
-        }
-        return res;
+        return t[0].cnt ? T(x ^ greedy(x, 0)) : numeric_limits<T>::max();
     }
-    T query_min_val(T x) {
-        if (!t[0].cnt) return T(-1);
-        int u = 0;
-        T y = 0;
-        for (int b = B; ~b; --b) {
-            int c = int((U(x) >> b) & 1), v = t[u].ch[c], bit;
-            if (v != -1 && t[v].cnt > 0) bit = c, u = v;
-            else bit = c ^ 1, u = t[u].ch[c ^ 1];
-            y |= T(U(bit) << b);
-        }
-        return y;
-    }
+    T query_min_val(T x) { return t[0].cnt ? greedy(x, 0) : T(-1); }
     int size() { return t[0].cnt; }
     bool empty() { return !t[0].cnt; }
-    void clear() { t.clear(); t.emplace_back(); }
+    void clear() { t.clear(); t.emplace_back(); free_head = -1; }
     T prev(T x) { return kth(rank(x)); }
-    T prev_eq(T x) { return kth(rank(x) + count(x)); }
+    T prev_eq(T x) { return kth(order<true>(x)); }
     T lower_bound(T x) { return kth(rank(x) + 1); }
-    T upper_bound(T x) { return kth(rank(x) + count(x) + 1); }
-    int count_xor_less(T x, T k) {
-        if (k <= 0) return 0;
-        if (B + 1 < numeric_limits<T>::digits && k >= T(U(1) << (B + 1))) return t[0].cnt;
-        int u = 0, res = 0;
-        for (int b = B; ~b && u != -1; --b) {
-            int c = int((U(x) >> b) & 1), v = int((U(k) >> b) & 1);
-            if (v) {
-                int same = t[u].ch[c];
-                if (same != -1) res += t[same].cnt;
-                u = t[u].ch[c ^ 1];
-            } else {
-                u = t[u].ch[c];
-            }
-        }
-        return res;
-    }
-    int count_xor_leq(T x, T k) {
-        if (k < 0) return 0;
-        T lim = (B + 1 == numeric_limits<T>::digits ? numeric_limits<T>::max() : T((U(1) << (B + 1)) - 1));
-        if (k >= lim) return t[0].cnt;
-        return count_xor_less(x, k + 1);
-    }
+    T upper_bound(T x) { return kth(order<true>(x) + 1); }
+    int count_xor_less(T x, T k) { return k <= 0 ? 0 : count_xor<false>(x, k); }
+    int count_xor_leq(T x, T k) { return k < 0 ? 0 : count_xor<true>(x, k); }
     T kth_xor(T x, int k) {
         if (k <= 0 || k > t[0].cnt) return numeric_limits<T>::min();
-        int u = 0;
-        T res = 0;
-        for (int b = B; ~b; --b) {
-            int c = int((U(x) >> b) & 1), same = t[u].ch[c], sc = (same == -1 ? 0 : t[same].cnt);
-            if (k <= sc) u = same;
-            else k -= sc, u = t[u].ch[c ^ 1], res |= T(U(1) << b);
-        }
-        return res;
+        return T(x ^ select_xor(x, k));
     }
     T kth_xor_val(T x, int k) {
         if (k <= 0 || k > t[0].cnt) return T(-1);
-        int u = 0;
-        T y = 0;
-        for (int b = B; ~b; --b) {
-            int c = int((U(x) >> b) & 1), same = t[u].ch[c], sc = (same == -1 ? 0 : t[same].cnt);
-            if (k <= sc) y |= T(U(c) << b), u = same;
-            else k -= sc, y |= T(U(c ^ 1) << b), u = t[u].ch[c ^ 1];
-        }
-        return y;
+        return select_xor(x, k);
     }
 
     /**
@@ -257,4 +151,90 @@ struct XorTrie {
         return res;
     }
     T dfs() { return dfs(0, B, 0); }
+
+private:
+    int free_head = -1;
+    int new_node() {
+        if (free_head == -1) {
+            t.emplace_back();
+            return int(t.size()) - 1;
+        }
+        int u = free_head;
+        free_head = t[u].ch[0];
+        t[u] = Node();
+        return u;
+    }
+    void erase_path(T x, bool all) {
+        if (U(x) >> (B + 1)) return;
+        int u = 0;
+        array<int, numeric_limits<T>::digits> path;
+        for (int b = B; b >= 0; --b) {
+            u = t[u].ch[(U(x) >> b) & 1];
+            if (u == -1) return;
+            path[b] = u;
+        }
+        int d = all ? t[u].cnt : 1;
+        u = 0;
+        t[0].cnt -= d;
+        for (int b = B; b >= 0; --b) {
+            int v = path[b];
+            if ((t[v].cnt -= d) == 0) {
+                t[u].ch[(U(x) >> b) & 1] = -1;
+                // 空后缀只有这条链，用回收节点的儿子槽串成空闲链。
+                for (; b >= 0; --b) {
+                    int p = path[b];
+                    t[p].cnt = 0;
+                    t[p].ch[0] = free_head;
+                    free_head = p;
+                }
+                return;
+            }
+            u = v;
+        }
+    }
+    template<bool Inclusive>
+    int order(T x) {
+        if (x < 0) return 0;
+        if (U(x) >> (B + 1)) return t[0].cnt;
+        return count_xor<Inclusive>(0, x);
+    }
+    template<bool Inclusive>
+    int count_xor(T x, T k) {
+        U a = U(x) >> (B + 1), b = U(k) >> (B + 1);
+        if (a != b) return a < b ? t[0].cnt : 0;
+        int u = 0, res = 0;
+        for (int i = B; i >= 0 && u != -1; --i) {
+            int c = int((U(x) >> i) & 1), bit = int((U(k) >> i) & 1);
+            if (bit) {
+                int v = t[u].ch[c];
+                if (v != -1) res += t[v].cnt;
+            }
+            u = t[u].ch[c ^ bit];
+        }
+        if constexpr (Inclusive) if (u != -1) res += t[u].cnt;
+        return res;
+    }
+    T select_xor(T x, int k) {
+        int u = 0;
+        U y = 0;
+        for (int b = B; b >= 0; --b) {
+            int c = int((U(x) >> b) & 1), v = t[u].ch[c];
+            int cnt = v == -1 ? 0 : t[v].cnt;
+            if (k > cnt) k -= cnt, c ^= 1, v = t[u].ch[c];
+            y |= U(c) << b;
+            u = v;
+        }
+        return T(y);
+    }
+    T greedy(T x, int flip) {
+        int u = 0;
+        U y = 0;
+        for (int b = B; b >= 0; --b) {
+            int c = int((U(x) >> b) & 1) ^ flip;
+            if (t[u].ch[c] == -1) c ^= 1;
+            u = t[u].ch[c];
+            y |= U(c) << b;
+        }
+        return T(y);
+    }
 };

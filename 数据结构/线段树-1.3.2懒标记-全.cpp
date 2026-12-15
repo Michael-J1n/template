@@ -118,16 +118,16 @@ struct LazySegTree {
     vector<Node> tr;
     LazySegTree() {}
     LazySegTree(int _n) : n(_n) {
-        tr.assign(n * 4 + 5, Z);
-        add_tag.assign(n * 4 + 5, 0);
-        set_tag.assign(n * 4 + 5, 0); has_set.assign(n * 4 + 5, 0);
-        neg_tag.assign(n * 4 + 5, 0);
+        tr.assign(2 * bit_ceil(size_t(n)), Z);
+        add_tag.assign(2 * bit_ceil(size_t(n)), 0);
+        set_tag.assign(2 * bit_ceil(size_t(n)), 0); has_set.assign(2 * bit_ceil(size_t(n)), 0);
+        neg_tag.assign(2 * bit_ceil(size_t(n)), 0);
     }
     LazySegTree(const vector<T>& a) : n(a.size()) {
-        tr.assign(n * 4 + 5, E);
-        add_tag.assign(n * 4 + 5, 0);
-        set_tag.assign(n * 4 + 5, 0); has_set.assign(n * 4 + 5, 0);
-        neg_tag.assign(n * 4 + 5, 0);
+        tr.assign(2 * bit_ceil(size_t(n)), E);
+        add_tag.assign(2 * bit_ceil(size_t(n)), 0);
+        set_tag.assign(2 * bit_ceil(size_t(n)), 0); has_set.assign(2 * bit_ceil(size_t(n)), 0);
+        neg_tag.assign(2 * bit_ceil(size_t(n)), 0);
         build(1, 0, n - 1, a);
     }
     void pushup(int u) { tr[u] = merge(tr[u << 1], tr[u << 1 | 1]); }
@@ -144,8 +144,8 @@ struct LazySegTree {
             neg_tag[u] = 0;
         }
         if (add_tag[u]) {
-            apply_add(u << 1, l, mid, add_tag[u]);
-            apply_add(u << 1 | 1, mid + 1, r, add_tag[u]);
+            push_add(u << 1, l, mid, add_tag[u]);
+            push_add(u << 1 | 1, mid + 1, r, add_tag[u]);
             add_tag[u] = 0;
         }
     }
@@ -159,6 +159,7 @@ struct LazySegTree {
     void add(int u, int l, int r, int ql, int qr, T v) {
         if (ql <= l && r <= qr) {
             apply_add(u, l, r, v);
+            if (l == r) add_tag[u] = 0;
             return;
         }
         pushdown(u, l, r);
@@ -194,7 +195,7 @@ struct LazySegTree {
             return;
         }
         pushdown(u, l, r);
-        int mid = l + r >> 1;
+        int mid = (l + r) >> 1;
         if (ql <= mid) neg(u << 1, l, mid, ql, qr);
         if (qr > mid) neg(u << 1 | 1, mid + 1, r, ql, qr);
         pushup(u);
@@ -225,106 +226,72 @@ struct LazySegTree {
     T get(int p) { return query(p, p).sum; }
     vector<T> to_vec() {
         vector<T> a(n);
-        for (int i = 0; i < n; ++i) a[i] = get(i);
+        if (n) collect(1, 0, n - 1, a);
         return a;
     }
     /*-----------------------------------------binary search on tree--------------------------------------------------*/
     template<class F>
     int find_first(int u, int l, int r, int ql, int qr, F check) {
-        if (qr < l || r < ql) return n;
-        if (ql <= l && r <= qr && !check(tr[u])) return n;
-        if (l == r) return l;
-        pushdown(u, l, r);
-        int mid = (l + r) >> 1;
-        int res = find_first(u << 1, l, mid, ql, qr, check);
-        if (res != n) return res;
-        return find_first(u << 1 | 1, mid + 1, r, ql, qr, check);
+        return find_first_dfs(u, l, r, ql, qr, check);
     }
     template<class F>
     int find_first(int l, int r, F check) {
         l = max(l, 0), r = min(r, n - 1);
         if (l > r) return n;
-        return find_first(1, 0, n - 1, l, r, check);
+        return find_first_dfs(1, 0, n - 1, l, r, check);
     }
     template<class F>
     int find_last(int u, int l, int r, int ql, int qr, F check) {
-        if (qr < l || r < ql) return -1;
-        if (ql <= l && r <= qr && !check(tr[u])) return -1;
-        if (l == r) return l;
-        pushdown(u, l, r);
-        int mid = (l + r) >> 1;
-        int res = find_last(u << 1 | 1, mid + 1, r, ql, qr, check);
-        if (res != -1) return res;
-        return find_last(u << 1, l, mid, ql, qr, check);
+        return find_last_dfs(u, l, r, ql, qr, check);
     }
     template<class F>
     int find_last(int l, int r, F check) {
         l = max(l, 0), r = min(r, n - 1);
         if (l > r) return -1;
-        return find_last(1, 0, n - 1, l, r, check);
+        return find_last_dfs(1, 0, n - 1, l, r, check);
     }
     template<class F>
     int bisect_right(int u, int l, int r, int ql, int qr, Node& cur, F check) {
-        if (qr < l || r < ql) return n;
-        if (ql <= l && r <= qr) {
-            Node nxt = merge(cur, tr[u]);
-            if (check(nxt)) {
-                cur = nxt;
-                return n;
-            }
-            if (l == r) return l;
-        }
-        pushdown(u, l, r);
-        int mid = (l + r) >> 1;
-        int res = bisect_right(u << 1, l, mid, ql, qr, cur, check);
-        if (res != n) return res;
-        return bisect_right(u << 1 | 1, mid + 1, r, ql, qr, cur, check);
+        bool empty = false;
+        return bisect_right_dfs(u, l, r, ql, qr, cur, empty, check);
     }
     template<class F>
     int bisect_right(int l, F check) {
         l = max(l, 0);
         if (l >= n) return n;
         Node cur = E;
-        return bisect_right(1, 0, n - 1, l, n - 1, cur, check);
+        bool empty = true;
+        return bisect_right_dfs(1, 0, n - 1, l, n - 1, cur, empty, check);
     }
     template<class F>
     int bisect_right(int l, int r, F check) {
         l = max(l, 0), r = min(r, n - 1);
         if (l > r) return min(l, n);
         Node cur = E;
-        int res = bisect_right(1, 0, n - 1, l, r, cur, check);
+        bool empty = true;
+        int res = bisect_right_dfs(1, 0, n - 1, l, r, cur, empty, check);
         return res == n ? r + 1 : res;
     }
     template<class F>
     int bisect_left(int u, int l, int r, int ql, int qr, Node& cur, F check) {
-        if (qr < l || r < ql) return -1;
-        if (ql <= l && r <= qr) {
-            Node nxt = merge(tr[u], cur);
-            if (check(nxt)) {
-                cur = nxt;
-                return -1;
-            }
-            if (l == r) return l;
-        }
-        pushdown(u, l, r);
-        int mid = (l + r) >> 1;
-        int res = bisect_left(u << 1 | 1, mid + 1, r, ql, qr, cur, check);
-        if (res != -1) return res;
-        return bisect_left(u << 1, l, mid, ql, qr, cur, check);
+        bool empty = false;
+        return bisect_left_dfs(u, l, r, ql, qr, cur, empty, check);
     }
     template<class F>
     int bisect_left(int r, F check) {
         r = min(r, n - 1);
         if (r < 0) return -1;
         Node cur = E;
-        return bisect_left(1, 0, n - 1, 0, r, cur, check);
+        bool empty = true;
+        return bisect_left_dfs(1, 0, n - 1, 0, r, cur, empty, check);
     }
     template<class F>
     int bisect_left(int l, int r, F check) {
         l = max(l, 0), r = min(r, n - 1);
         if (l > r) return r;
         Node cur = E;
-        int res = bisect_left(1, 0, n - 1, l, r, cur, check);
+        bool empty = true;
+        int res = bisect_left_dfs(1, 0, n - 1, l, r, cur, empty, check);
         return res == -1 ? l - 1 : res;
     }
     int first_ge(int l, int r, T v) { return find_first(l, r, [&](auto x) { return x.mx >= v; }); }
@@ -335,6 +302,93 @@ struct LazySegTree {
     int lower_bound_sum(int l, int r, T k) { return bisect_right(l, r, [&](auto x) { return x.sum < k; }); }
     int lower_bound_sum_rev(int r, T k) { return bisect_left(r, [&](auto x) { return x.sum < k; }); }
     int lower_bound_sum_rev(int l, int r, T k) { return bisect_left(l, r, [&](auto x) { return x.sum < k; }); }
+private:
+    void push_add(int u, int l, int r, T v) {
+        if constexpr (is_integral_v<T> && is_signed_v<T> && requires { tr[u].sum; }) {
+            using P = common_type_t<T, int>;
+            int len = r - l + 1;
+            P product;
+            if (__builtin_mul_overflow(P(v), P(len), &product)) {
+                // 合并后的标记乘长度可能超界，按可表示的增量下传。
+                P hi = numeric_limits<P>::max();
+                T step = (v > 0 ? hi : -hi) / len;
+                do {
+                    apply_add(u, l, r, step);
+                    v -= step;
+                } while (v > 0 ? v > step : v < step);
+            }
+        }
+        apply_add(u, l, r, v);
+        if (l == r) add_tag[u] = 0;
+    }
+    void collect(int u, int l, int r, vector<T>& a) {
+        if (l == r) {
+            a[l] = tr[u].sum;
+            return;
+        }
+        pushdown(u, l, r);
+        int mid = (l + r) >> 1;
+        collect(u << 1, l, mid, a);
+        collect(u << 1 | 1, mid + 1, r, a);
+    }
+    template<class F>
+    int find_first_dfs(int u, int l, int r, int ql, int qr, F& check) {
+        if (qr < l || r < ql) return n;
+        if (ql <= l && r <= qr && !check(tr[u])) return n;
+        if (l == r) return l;
+        pushdown(u, l, r);
+        int mid = (l + r) >> 1;
+        int res = find_first_dfs(u << 1, l, mid, ql, qr, check);
+        if (res != n) return res;
+        return find_first_dfs(u << 1 | 1, mid + 1, r, ql, qr, check);
+    }
+    template<class F>
+    int find_last_dfs(int u, int l, int r, int ql, int qr, F& check) {
+        if (qr < l || r < ql) return -1;
+        if (ql <= l && r <= qr && !check(tr[u])) return -1;
+        if (l == r) return l;
+        pushdown(u, l, r);
+        int mid = (l + r) >> 1;
+        int res = find_last_dfs(u << 1 | 1, mid + 1, r, ql, qr, check);
+        if (res != -1) return res;
+        return find_last_dfs(u << 1, l, mid, ql, qr, check);
+    }
+    template<class F>
+    int bisect_right_dfs(int u, int l, int r, int ql, int qr, Node& cur, bool& empty, F& check) {
+        if (qr < l || r < ql) return n;
+        if (ql <= l && r <= qr) {
+            Node nxt = empty ? tr[u] : merge(cur, tr[u]);
+            if (check(nxt)) {
+                cur = nxt;
+                empty = false;
+                return n;
+            }
+            if (l == r) return l;
+        }
+        pushdown(u, l, r);
+        int mid = (l + r) >> 1;
+        int res = bisect_right_dfs(u << 1, l, mid, ql, qr, cur, empty, check);
+        if (res != n) return res;
+        return bisect_right_dfs(u << 1 | 1, mid + 1, r, ql, qr, cur, empty, check);
+    }
+    template<class F>
+    int bisect_left_dfs(int u, int l, int r, int ql, int qr, Node& cur, bool& empty, F& check) {
+        if (qr < l || r < ql) return -1;
+        if (ql <= l && r <= qr) {
+            Node nxt = empty ? tr[u] : merge(tr[u], cur);
+            if (check(nxt)) {
+                cur = nxt;
+                empty = false;
+                return -1;
+            }
+            if (l == r) return l;
+        }
+        pushdown(u, l, r);
+        int mid = (l + r) >> 1;
+        int res = bisect_left_dfs(u << 1 | 1, mid + 1, r, ql, qr, cur, empty, check);
+        if (res != -1) return res;
+        return bisect_left_dfs(u << 1, l, mid, ql, qr, cur, empty, check);
+    }
 };
 
 
@@ -374,346 +428,260 @@ struct LazySegTree {
  * 否则先要 pushdown 这个节点，再分别统计左右儿子的信息并做融合。不用 pushup。
  */
 int p;
-// 前置条件：构造数组非空，p>0；区间合法且非空；所有 long long 乘法中间结果均不溢出
+// 前置条件：构造数组非空，p>0 且使用期间不变；区间合法且非空。查询返回 [0,p-1] 的余数。
+namespace lazy_variants_detail {
+    inline size_t capacity(int n) {
+        size_t cap = 1;
+        while (cap < size_t(n)) cap <<= 1;
+        return cap;
+    }
+}
+
 struct LazySegTree2 {
     int n;
-	vll tr;
-	vll add_tag, mul_tag;
-	LazySegTree2(const vll& a) : n(a.size()) {
-		tr.assign(n * 4 + 5, 0);
-		add_tag.assign(n * 4 + 5, 0);
-		mul_tag.assign(n * 4 + 5, 1);
-		build(1, 0, n - 1, a);
-	}
-	void pushup(int u) {
-		tr[u] = (tr[u << 1] + tr[u << 1 | 1]) % p;
-	}
-	void apply_add(int u, int l, int r, ll v) {
-		(tr[u] += v * (r - l + 1)) %= p;
-		(add_tag[u] += v) %= p;
-	}
-	void apply_mul(int u, int l, int r, ll v) {
-		tr[u] = v * tr[u] % p;
-		if (add_tag[u]) (add_tag[u] *= v) %= p;
-		(mul_tag[u] *= v) %= p;
-	}
-	void pushdown(int u, int l, int r) {
-		int mid = l + r >> 1;
-		if (mul_tag[u] != 1) {
-			apply_mul(u << 1, l, mid, mul_tag[u]);
-			apply_mul(u << 1 | 1, mid + 1, r, mul_tag[u]);
-			mul_tag[u] = 1;
-		}
-		if (add_tag[u]) {
-			apply_add(u << 1, l, mid, add_tag[u]);
-			apply_add(u << 1 | 1, mid + 1, r, add_tag[u]);
-			add_tag[u] = 0;
-		}
-	}
-	void build(int u, int l, int r, const vll& a) {
-		if (l == r) {
-			tr[u] = a[l] % p;
-			return;
-		}
-		int mid = l + r >> 1;
-		build(u << 1, l, mid, a);
-		build(u << 1 | 1, mid + 1, r, a);
-		pushup(u);
-	}
-	void add(int u, int l, int r, int ql, int qr, ll v) {
-		if (ql <= l && r <= qr) {
-			apply_add(u, l, r, v);
-			return;
-		}
-		pushdown(u, l, r);
-		int mid = l + r >> 1;
-		if (ql <= mid) add(u << 1, l, mid, ql, qr, v);
-		if (qr > mid) add(u << 1 | 1, mid + 1, r, ql, qr, v);
-		pushup(u);
-	}
-	void add(int l, int r, ll v) {
-		add(1, 0, n - 1, l, r, v);
-	}
-	void mul(int u, int l, int r, int ql, int qr, ll v) {
-		if (ql <= l && r <= qr) {
-			apply_mul(u, l, r, v);
-			return;
-		}
-		pushdown(u, l, r);
-		int mid = l + r >> 1;
-		if (ql <= mid) mul(u << 1, l, mid, ql, qr, v);
-		if (qr > mid) mul(u << 1 | 1, mid + 1, r, ql, qr, v);
-		pushup(u);
-	}
-	void mul(int l, int r, ll v) {
-		mul(1, 0, n - 1, l, r, v);
-	}
-	ll query(int u, int l, int r, int ql, int qr) {
-		if (ql <= l && r <= qr) {
-			return tr[u];
-		}
-		pushdown(u, l, r);
-		int mid = l + r >> 1;
-		ll res = 0;
-		if (ql <= mid) (res += query(u << 1, l, mid, ql, qr)) %= p;
-		if (qr > mid) (res += query(u << 1 | 1, mid + 1, r, ql, qr)) %= p;
-		return res;
-	}
-	ll query(int l, int r) {
-		return query(1, 0, n - 1, l, r);
-	}
+    vector<int> tr, add_tag, mul_tag;
+
+    LazySegTree2(const vll& a) : n(a.size()) {
+        size_t cap = lazy_variants_detail::capacity(n);
+        tr.resize(cap * 2);
+        add_tag.resize(cap);
+        mul_tag.assign(cap, 1);
+        build(1, 0, n - 1, a);
+    }
+    void pushup(int u) { pull(u); }
+    void apply_add(int u, int l, int r, ll v) { apply(u, r - l + 1, 1, residue(v)); }
+    void apply_mul(int u, int l, int r, ll v) { apply(u, r - l + 1, residue(v), 0); }
+    void pushdown(int u, int l, int r) {
+        if (l < r) push(u, l, r);
+    }
+    void build(int u, int l, int r, const vll& a) { build_tree(u, l, r, a); }
+    void add(int u, int l, int r, int ql, int qr, ll v) {
+        if (int b = residue(v)) update(u, l, r, ql, qr, 1, b);
+    }
+    void add(int l, int r, ll v) { add(1, 0, n - 1, l, r, v); }
+    void mul(int u, int l, int r, int ql, int qr, ll v) {
+        int m = residue(v);
+        if (m != 1) update(u, l, r, ql, qr, m, 0);
+    }
+    void mul(int l, int r, ll v) { mul(1, 0, n - 1, l, r, v); }
+    ll query(int u, int l, int r, int ql, int qr) { return fold(u, l, r, ql, qr); }
+    ll query(int l, int r) { return query(1, 0, n - 1, l, r); }
+
+protected:
+    static int residue(ll v) {
+        if (static_cast<unsigned long long>(v) < unsigned(p)) return int(v);
+        v %= p;
+        return int(v < 0 ? v + p : v);
+    }
+    void apply(size_t u, int len, int m, int b) {
+        // m、b 与 tr[u] 都已取模。两项乘积之和也在 ll 范围内。
+        tr[u] = (ll(m) * tr[u] + ll(b) * len) % p;
+        if (len == 1) return;
+        if (m == 1) {
+            add_tag[u] = add_mod(add_tag[u], b);
+        } else if (m == 0) {
+            mul_tag[u] = 0;
+            add_tag[u] = b;
+        } else {
+            mul_tag[u] = mul_tag[u] == 1 ? m : int(ll(m) * mul_tag[u] % p);
+            add_tag[u] = add_tag[u] ? int((ll(m) * add_tag[u] + b) % p) : b;
+        }
+    }
+    void update(size_t u, int l, int r, int ql, int qr, int m, int b) {
+        if (ql <= l && r <= qr) {
+            apply(u, r - l + 1, m, b);
+            return;
+        }
+        push(u, l, r);
+        int mid = l + (r - l) / 2;
+        if (ql <= mid) update(u << 1, l, mid, ql, qr, m, b);
+        if (qr > mid) update(u << 1 | 1, mid + 1, r, ql, qr, m, b);
+        pull(u);
+    }
+
+private:
+    static int add_mod(int a, int b) {
+        unsigned sum = unsigned(a) + unsigned(b);
+        return int(sum >= unsigned(p) ? sum - unsigned(p) : sum);
+    }
+    void pull(size_t u) { tr[u] = add_mod(tr[u << 1], tr[u << 1 | 1]); }
+    void push(size_t u, int l, int r) {
+        int m = mul_tag[u], b = add_tag[u];
+        if (m == 1 && !b) return;
+        int mid = l + (r - l) / 2;
+        apply(u << 1, mid - l + 1, m, b);
+        apply(u << 1 | 1, r - mid, m, b);
+        mul_tag[u] = 1;
+        add_tag[u] = 0;
+    }
+    void build_tree(size_t u, int l, int r, const vll& a) {
+        if (l == r) {
+            tr[u] = residue(a[l]);
+            return;
+        }
+        int mid = l + (r - l) / 2;
+        build_tree(u << 1, l, mid, a);
+        build_tree(u << 1 | 1, mid + 1, r, a);
+        mul_tag[u] = 1;
+        add_tag[u] = 0;
+        pull(u);
+    }
+    int fold(size_t u, int l, int r, int ql, int qr) {
+        if (ql <= l && r <= qr) return tr[u];
+        push(u, l, r);
+        int mid = l + (r - l) / 2;
+        if (qr <= mid) return fold(u << 1, l, mid, ql, qr);
+        if (ql > mid) return fold(u << 1 | 1, mid + 1, r, ql, qr);
+        return add_mod(fold(u << 1, l, mid, ql, qr), fold(u << 1 | 1, mid + 1, r, ql, qr));
+    }
 };
 
 
 /**
- * 练习1：有区间set,mul,add 的线段树
- * 
- * 优先级：set>mul>add，因此维护仿射变换为：有 set 就是 set 值，否则 mx + c
- * 注意 set 没有单位元，因此加入 has_set 来判断当前是否有set标记
- * 按照优先级来看 apply 的过程：
- * apply set：
- * 直接更新 set_tag 以及 has_set，再相应的把 add_tag 和 mul_tag 变成单位元
- * apply mul：
- * 如果 has_set，那么 set_tag 会被 x v，否则 (mx+c)*v -> mvx + cv，因此 add 和 mul 的 tag 都要 x v
- * apply add：
- * 如果 has_set，那么 set_tag 会被 + v，否则 (mx+c)+v -> mx + c+v，因此只有 add_tag 被 + v
- * 前置条件：构造数组非空，p>0；区间合法且非空；所有 long long 乘法中间结果均不溢出
+ * 练习 1：区间 set、mul、add 与区间和。
+ *
+ * 懒标记为 m*x+b，set(v) 对应 m=0、b=v。
+ * 先应用已有标记，再应用本次变换。mul(v) 同时乘 m 和 b，add(v) 只增加 b。
+ * 前置条件与 LazySegTree2 相同。
  */
-// int p;
-struct LazySegTree3 {
-	int n;
-	vll tr;
-	vll set_tag, mul_tag, add_tag;
-	vector<char> has_set;
-	LazySegTree3(vll& a) : n(a.size()) {
-		tr.assign(n * 4 + 5, 0);
-		set_tag.assign(n * 4 + 5, 0);
-		has_set.assign(n * 4 + 5, 0);
-		mul_tag.assign(n * 4 + 5, 1);
-		add_tag.assign(n * 4 + 5, 0);
-		build(1, 0, n - 1, a);
-	}
-	void pushup(int u) {
-		tr[u] = (tr[u << 1] + tr[u << 1 | 1]) % p;
-	}
-	void apply_set(int u, int l, int r, ll v) {
-		tr[u] = (v * (r - l + 1)) % p;
-		set_tag[u] = v % p;
-		has_set[u] = 1;
-		mul_tag[u] = 1;
-		add_tag[u] = 0;
-	}
-	void apply_mul(int u, int l, int r, ll v) {
-		tr[u] = (tr[u] * v) % p;
-		if (has_set[u]) {
-			(set_tag[u] *= v) %= p;
-		} else {
-			(add_tag[u] *= v) %= p;
-			(mul_tag[u] *= v) %= p;
-		}
-	}
-	void apply_add(int u, int l, int r, ll v) {
-		(tr[u] += v * (r - l + 1)) %= p;
-		if (has_set[u]) {
-			(set_tag[u] += v) %= p;
-		} else {
-			(add_tag[u] += v) %= p;
-		}
-	}
-	void pushdown(int u, int l, int r) {
-		int mid = l + r >> 1;
-		if (has_set[u]) {
-			apply_set(u << 1, l, mid, set_tag[u]);
-			apply_set(u << 1 | 1, mid + 1, r, set_tag[u]);
-			has_set[u] = 0;
-		}
-		if (mul_tag[u] != 1) {
-			apply_mul(u << 1, l, mid, mul_tag[u]);
-			apply_mul(u << 1 | 1, mid + 1, r, mul_tag[u]);
-			mul_tag[u] = 1;
-		}
-		if (add_tag[u]) {
-			apply_add(u << 1, l, mid, add_tag[u]);
-			apply_add(u << 1 | 1, mid + 1, r, add_tag[u]);
-			add_tag[u] = 0;
-		}
-	}
-	void build(int u, int l, int r, vll& a) {
-		if (l == r) {
-			tr[u] = a[l] % p;
-			return;
-		}
-		int mid = l + r >> 1;
-		build(u << 1, l, mid, a);
-		build(u << 1 | 1, mid + 1, r, a);
-		pushup(u);
-	}
-	void set(int u, int l, int r, int ql, int qr, ll v) {
-		if (ql <= l && r <= qr) {
-			apply_set(u, l, r, v);
-			return;
-		}
-		pushdown(u, l, r);
-		int mid = l + r >> 1;
-		if (ql <= mid) set(u << 1, l, mid, ql, qr, v);
-		if (qr > mid) set(u << 1 | 1, mid + 1, r, ql, qr, v);
-		pushup(u);
-	}
-	void set(int l, int r,  ll v) {
-		set(1, 0, n - 1, l, r, v);
-	}
-	void mul(int u, int l, int r, int ql, int qr, ll v) {
-		if (ql <= l && r <= qr) {
-			apply_mul(u, l, r, v);
-			return;
-		}
-		pushdown(u, l, r);
-		int mid = l + r >> 1;
-		if (ql <= mid) mul(u << 1, l, mid, ql, qr, v);
-		if (qr > mid) mul(u << 1 | 1, mid + 1, r, ql, qr, v);
-		pushup(u);
-	}
-	void mul(int l, int r, ll v) {
-		mul(1, 0, n - 1, l, r, v);
-	}
-	void add(int u, int l, int r, int ql, int qr, ll v) {
-		if (ql <= l && r <= qr) {
-			apply_add(u, l, r, v);
-			return;
-		}
-		pushdown(u, l, r);
-		int mid = l + r >> 1;
-		if (ql <= mid) add(u << 1, l, mid, ql, qr, v);
-		if (qr > mid) add(u << 1 | 1, mid + 1, r, ql, qr, v);
-		pushup(u);
-	}
-	void add(int l, int r, ll v) {
-		add(1, 0, n - 1, l, r, v);
-	}
-	ll query(int u, int l, int r, int ql, int qr) {
-		if (ql <= l && r <= qr) {
-			return tr[u];
-		}
-		pushdown(u, l, r);
-		int mid = l + r >> 1;
-		ll res = 0;
-		if (ql <= mid) (res += query(u << 1, l, mid, ql, qr)) %= p;
-		if (qr > mid) (res += query(u << 1 | 1, mid + 1, r, ql, qr)) %= p;
-		return res;
-	}
-	ll query(int l, int r) {
-		return query(1, 0, n - 1, l, r);
-	}
+struct LazySegTree3 : LazySegTree2 {
+    LazySegTree3(vll& a) : LazySegTree2(a) {}
+    void build(int u, int l, int r, vll& a) { LazySegTree2::build(u, l, r, a); }
+    void apply_set(int u, int l, int r, ll v) { apply(u, r - l + 1, 0, residue(v)); }
+    void set(int u, int l, int r, int ql, int qr, ll v) {
+        update(u, l, r, ql, qr, 0, residue(v));
+    }
+    void set(int l, int r, ll v) { set(1, 0, n - 1, l, r, v); }
 };
 
 
 /**
  * 练习 2：操作为区间+k，查询为区间均值/方差，如何维护？
- * 
- * 首先只有区间+k，因此维护一个加法懒标记。关键是方差中有 sum X^2 的项，每个节点的值除了 sum = sum X，还要维护一个 sum2 = sum X^2
- * 那么只需要在区间加时，在 apply 中正确维护 sum2 的增量即可。
- * 注意到 sum X^2 --> sum (X+k)^2 的增量为 2k*sum X + k*k，因此把增量加入 sum2 即可。sum 与 add_tag 正常维护。
- * 
- * 注意两个细节：
- * 1. 增量中的 sum X 是区间还没有 +k 时的 sum，因此要先更新 sum2，再更新 sum，否则 sum2 的增量就过大了
- * 2. 是否需要考虑是 sum (X+k1)^2 --> sum (X+k1+k2)^2 的处理？答案是不需要，这里 sum2 的不变量就是 sum X^2，考虑之前如果更新过，那么 k1 带来的增量同样会更新 sum，因此增量计算时 sum 就包含之前 k1 的影响了
- * 3. 类似维护次方和的，可见 https://atcoder.jp/contests/aalc001/tasks/aalc001_g
- *    例如三次方和，sum a[i]^3 --> sum (a[i]+k)^3 = sum (a[i]^3 + 3a[i]^2k + 3a[i]k^2 + k^3) = sum a[i]^3 + 3k sum a[i]^2 + 3k^2 sum a[i] + k^3 sum 1
- *    因此节点增量为 3k*cur.sum2 + 3k2*cur.sum + k3*len；注意这里 sum2 和 sum 是原值，因此要先更新 sum3, 再更新 sum2，最后是 sum1。
- * 启发：
- * 1. apply 维护节点值与 tag 值时抓住不变量，在 apply_tag 的时候不要考虑之前的旧值影响（因为已经被之前的操作维护了）
- * 2. 对于维护的节点值是复合函数，看如何从 sum f(x) 写为 sum f(x+v) := sum f(x) + Delta，这样节点值 +Delta，add_tag +v，并且不用考虑之前 +v_old 的影响
- *      类似的一个例子：维护区间加，以及区间 sin(x) 求和
- *      考虑 sum sin(x) -> sum sin(x + v) = sum sinx cosv + cosx sinv = cosv sum sinx + sinv sum cosx，因此要维护 sum_sin 和 sum_cos。sum cos(x) -> sum cos(x+v) 同理展开即可。注意在 apply tag 的时候不要串联更新！
- * 前置条件：构造数组非空；修改、查询区间合法且非空
+ *
+ * 维护区间和与离均差平方和 M2 = sum (X - avg)^2。区间加只更新区间和。
+ * 合并两段时，两段各自的 M2 之和还要加上均值差的平方乘 lenL * lenR / (lenL + lenR)。
+ * var 返回 M2 / len，query 用 M2 + sum * avg 还原平方和。
+ *
+ * 类似维护次方和的，可见 https://atcoder.jp/contests/aalc001/tasks/aalc001_g
+ * 例如三次方和，sum (a[i]+k)^3 = sum a[i]^3 + 3k sum a[i]^2 + 3k^2 sum a[i] + k^3*len。
+ * 用旧的各阶矩计算增量时，从最高阶开始更新，避免使用已加过 k 的低阶矩。
+ * 前置条件：构造数组非空；修改、查询区间合法且非空。
  */
 struct LazySegTree4 {
     static constexpr long double INF = numeric_limits<long double>::max() / 2;
     struct Node {
         long double sum, sum2;  // sum x, sum x^2
     };
+    struct Moment {
+        long double sum, m2;
+    };
+
     int n;
     Node E = {0, 0};
-    vector<Node> tr;
+    vector<Moment> tr;
     vector<long double> add_tag;
+
     LazySegTree4(const vector<long double>& a) : n(a.size()) {
-        tr.assign(n * 4 + 5, E);
-        add_tag.assign(n * 4 + 5, 0);
+        size_t cap = lazy_variants_detail::capacity(n);
+        tr.resize(cap * 2);
+        add_tag.resize(cap);
+        length.resize(cap);
         build(1, 0, n - 1, a);
     }
-    Node merge(const Node& a, const Node& b) {
-        long double cursum = a.sum + b.sum;
-        long double cursum2 = a.sum2 + b.sum2;
-        return {cursum, cursum2};
-    }
-    void pushup(int u) {
-        tr[u] = merge(tr[u << 1], tr[u << 1 | 1]);
-    }
-    void apply_add(int u, int l, int r, long double v) {
-        long double len = r - l + 1;
-        tr[u].sum2 += 2 * v * tr[u].sum + v * v * len;
-        tr[u].sum += v * (r - l + 1);
-        add_tag[u] += v; 
-    }
+    Node merge(const Node& a, const Node& b) { return {a.sum + b.sum, a.sum2 + b.sum2}; }
+    void pushup(int u) { pull(u, length[u]); }
+    void apply_add(int u, int l, int r, long double v) { apply(u, r - l + 1, v); }
     void pushdown(int u, int l, int r) {
-        int mid = (l + r) >> 1;
-        if (add_tag[u]) {
-            apply_add(u << 1, l, mid, add_tag[u]);
-            apply_add(u << 1 | 1, mid + 1, r, add_tag[u]);
-            add_tag[u] = 0;
-        }
+        if (l < r) push(u, l, r);
     }
-    void build(int u, int l, int r, const vector<long double>& a) {
-        if (l == r) {
-            tr[u] = {a[l], a[l] * a[l]};
-            return;
-        }
-        int mid = (l + r) >> 1;
-        build(u << 1, l, mid, a);
-        build(u << 1 | 1, mid + 1, r, a);
-        pushup(u);
-    }
+    void build(int u, int l, int r, const vector<long double>& a) { build_tree(u, l, r, a); }
     void add(int u, int l, int r, int ql, int qr, long double v) {
-        if (ql <= l && r <= qr) {
-            apply_add(u, l, r, v);
-            return;
-        }
-        pushdown(u, l, r);
-        int mid = (l + r) >> 1;
-        if (ql <= mid) add(u << 1, l, mid, ql, qr, v);
-        if (qr > mid) add(u << 1 | 1, mid + 1, r, ql, qr, v);
-        pushup(u);
+        if (v) update(u, l, r, ql, qr, v);
     }
     void add(int l, int r, long double v) {
         l = max(l, 0), r = min(r, n - 1);
-        if (l > r) return;
-        add(1, 0, n - 1, l, r, v);
+        if (l <= r) add(1, 0, n - 1, l, r, v);
     }
     Node query(int u, int l, int r, int ql, int qr) {
-        if (ql <= l && r <= qr) return tr[u];
-        pushdown(u, l, r);
-        int mid = (l + r) >> 1;
-        if (qr <= mid) return query(u << 1, l, mid, ql, qr);
-        if (ql > mid) return query(u << 1 | 1, mid + 1, r, ql, qr);
-        return merge(query(u << 1, l, mid, ql, qr), query(u << 1 | 1, mid + 1, r, ql, qr));
+        Moment a = fold<true>(u, l, r, ql, qr);
+        int len = min(r, qr) - max(l, ql) + 1;
+        return {a.sum, a.m2 + a.sum * (a.sum / len)};
     }
     Node query(int l, int r) {
         l = max(l, 0), r = min(r, n - 1);
-        if (l > r) return E;
-        return query(1, 0, n - 1, l, r);
+        return l <= r ? query(1, 0, n - 1, l, r) : E;
     }
     long double avg(int l, int r) {
-    	long double len = r - l + 1;
-    	Node node = query(l, r);
-    	long double ex = node.sum / len;
-    	return ex;
+        l = max(l, 0), r = min(r, n - 1);
+        return l <= r ? fold<false>(1, 0, n - 1, l, r).sum / (r - l + 1) : 0;
     }
     long double var(int l, int r) {
-    	long double len = r - l + 1;
-    	Node node = query(l, r);
-    	long double ex2 = node.sum2 / len;
-    	long double ex = node.sum / len;
-    	return ex2 - ex * ex;
+        l = max(l, 0), r = min(r, n - 1);
+        return l <= r ? fold<true>(1, 0, n - 1, l, r).m2 / (r - l + 1) : 0;
+    }
+
+private:
+    vector<int> length;
+
+    static Moment combine(const Moment& a, const Moment& b, int len_a, int len_b) {
+        if (len_a == len_b) {
+            long double delta = a.sum - b.sum;
+            return {a.sum + b.sum, a.m2 + b.m2 + (delta * 0.5L) * (delta / len_a)};
+        }
+        long double delta = a.sum / len_a - b.sum / len_b;
+        long double weight = static_cast<long double>(len_a) * len_b / (len_a + len_b);
+        return {a.sum + b.sum, a.m2 + b.m2 + delta * (delta * weight)};
+    }
+    void pull(size_t u, int len) {
+        int right = len / 2;
+        tr[u] = combine(tr[u << 1], tr[u << 1 | 1], len - right, right);
+    }
+    void apply(size_t u, int len, long double v) {
+        tr[u].sum += v * len;
+        if (len > 1) add_tag[u] += v;
+    }
+    void push(size_t u, int l, int r) {
+        if (long double v = add_tag[u]) {
+            int mid = l + (r - l) / 2;
+            apply(u << 1, mid - l + 1, v);
+            apply(u << 1 | 1, r - mid, v);
+            add_tag[u] = 0;
+        }
+    }
+    void build_tree(size_t u, int l, int r, const vector<long double>& a) {
+        if (l == r) {
+            tr[u] = {a[l], 0};
+            return;
+        }
+        int mid = l + (r - l) / 2;
+        build_tree(u << 1, l, mid, a);
+        build_tree(u << 1 | 1, mid + 1, r, a);
+        add_tag[u] = 0;
+        length[u] = r - l + 1;
+        pull(u, length[u]);
+    }
+    void update(size_t u, int l, int r, int ql, int qr, long double v) {
+        if (ql <= l && r <= qr) {
+            apply(u, r - l + 1, v);
+            return;
+        }
+        push(u, l, r);
+        int mid = l + (r - l) / 2;
+        if (ql <= mid) update(u << 1, l, mid, ql, qr, v);
+        if (qr > mid) update(u << 1 | 1, mid + 1, r, ql, qr, v);
+        pull(u, r - l + 1);
+    }
+    template<bool NeedM2>
+    Moment fold(size_t u, int l, int r, int ql, int qr) {
+        if (ql <= l && r <= qr) return tr[u];
+        push(u, l, r);
+        int mid = l + (r - l) / 2;
+        if (qr <= mid) return fold<NeedM2>(u << 1, l, mid, ql, qr);
+        if (ql > mid) return fold<NeedM2>(u << 1 | 1, mid + 1, r, ql, qr);
+        Moment a = fold<NeedM2>(u << 1, l, mid, ql, qr);
+        Moment b = fold<NeedM2>(u << 1 | 1, mid + 1, r, ql, qr);
+        if constexpr (NeedM2) return combine(a, b, mid - max(l, ql) + 1, min(r, qr) - mid);
+        else return {a.sum + b.sum, 0};
     }
 };
 
@@ -751,131 +719,120 @@ struct LazySegTree01 {
     static constexpr T INF = numeric_limits<T>::max() / 2;
     struct Node {
         T pre, suf, mx, len;
-    	T pre0, suf0, mx0;
-    	T sum;
+        T pre0, suf0, mx0;
+        T sum;
     };
+
     int n;
-    Node E = {0, 0, 0, 1, 0, 0, 0, 0};
+    Node E = {};
     vector<Node> tr;
-    vector<T> set_tag;
-    vector<char> has_set;
-    vector<char> neg_tag;
+    // 最低位取反把 Keep 与 Flip、SetZero 与 SetOne 分别交换。
+    enum Tag : unsigned char { Keep, Flip, SetZero, SetOne };
+    vector<Tag> tag;
+
     LazySegTree01(const vector<T>& a) : n(a.size()) {
-        tr.assign(n * 4 + 5, E);
-        set_tag.assign(n * 4 + 5, 0);
-        has_set.assign(n * 4 + 5, 0);
-        neg_tag.assign(n * 4 + 5, 0);
+        size_t cap = lazy_variants_detail::capacity(n);
+        tr.assign(cap * 2, E);
+        tag.assign(cap, Keep);
         build(1, 0, n - 1, a);
     }
     Node merge(const Node& a, const Node& b) {
-    	Node res;
-    	res.pre = a.pre;
-    	if (a.len == a.pre) res.pre = a.len + b.pre;
-    	res.suf = b.suf;
-    	if (b.len == b.suf) res.suf = b.len + a.suf;
-    	res.mx = max(max(a.mx, b.mx), a.suf + b.pre);
-    	res.len = a.len + b.len;
-    	res.pre0 = a.pre0;
-    	if (a.len == a.pre0) res.pre0 = a.len + b.pre0;
-    	res.suf0 = b.suf0;
-    	if (b.len == b.suf0) res.suf0 = b.len + a.suf0;
-    	res.mx0 = max(max(a.mx0, b.mx0), a.suf0 + b.pre0);
-    	res.sum = a.sum + b.sum;
-    	return res;
+        Node res;
+        res.pre = a.len == a.pre ? a.len + b.pre : a.pre;
+        res.suf = b.len == b.suf ? b.len + a.suf : b.suf;
+        res.mx = max(max(a.mx, b.mx), T(a.suf + b.pre));
+        res.len = a.len + b.len;
+        res.pre0 = a.len == a.pre0 ? a.len + b.pre0 : a.pre0;
+        res.suf0 = b.len == b.suf0 ? b.len + a.suf0 : b.suf0;
+        res.mx0 = max(max(a.mx0, b.mx0), T(a.suf0 + b.pre0));
+        res.sum = a.sum + b.sum;
+        return res;
     }
-    void pushup(int u) {
-        tr[u] = merge(tr[u << 1], tr[u << 1 | 1]);
-    }
-    void apply_set(int u, int l, int r, T v) {
-        int len = r - l + 1;
-        tr[u] = {len * v, len * v, len * v, len, len * (v ^ 1), len * (v ^ 1), len * (v ^ 1), len * v};
-        set_tag[u] = v;
-        has_set[u] = 1;
-        neg_tag[u] = 0;
-    }
-    void apply_neg(int u) {
-    	Node old = tr[u];
-        tr[u] = {old.pre0, old.suf0, old.mx0, old.len, old.pre, old.suf, old.mx, old.len - old.sum};
-        if (has_set[u]) {
-            set_tag[u] ^= 1;
-        } else {
-            neg_tag[u] ^= 1;
-        }
-    }
+    void pushup(int u) { pull(u); }
+    void apply_set(int u, int l, int r, T v) { assign(u, r - l + 1, v); }
+    void apply_neg(int u) { flip(u); }
     void pushdown(int u, int l, int r) {
-        int mid = (l + r) >> 1;
-        if (has_set[u]) {
-            apply_set(u << 1, l, mid, set_tag[u]);
-            apply_set(u << 1 | 1, mid + 1, r, set_tag[u]);
-            has_set[u] = 0;
-        }
-        if (neg_tag[u]) {
-            apply_neg(u << 1);
-            apply_neg(u << 1 | 1);
-            neg_tag[u] = 0;
-        }
+        if (l < r) push(u, l, r);
     }
-    void build(int u, int l, int r, const vector<T>& a) {
-        if (l == r) {
-            tr[u] = {a[l], a[l], a[l], 1, (a[l] ^ 1), (a[l] ^ 1), (a[l] ^ 1), a[l]};
-            return;
-        }
-        int mid = (l + r) >> 1;
-        build(u << 1, l, mid, a);
-        build(u << 1 | 1, mid + 1, r, a);
-        pushup(u);
-    }
-    void set(int u, int l, int r, int ql, int qr, T v) {
-        if (ql <= l && r <= qr) {
-            apply_set(u, l, r, v);
-            return;
-        }
-        pushdown(u, l, r);
-        int mid = (l + r) >> 1;
-        if (ql <= mid) set(u << 1, l, mid, ql, qr, v);
-        if (qr > mid) set(u << 1 | 1, mid + 1, r, ql, qr, v);
-        pushup(u);
-    }
+    void build(int u, int l, int r, const vector<T>& a) { build_tree(u, l, r, a); }
+    void set(int u, int l, int r, int ql, int qr, T v) { update<true>(u, l, r, ql, qr, v); }
     void set(int l, int r, T v) {
         l = max(l, 0), r = min(r, n - 1);
-        if (l > r) return;
-        set(1, 0, n - 1, l, r, v);
+        if (l <= r) set(1, 0, n - 1, l, r, v);
     }
-    void neg(int u, int l, int r, int ql, int qr) {
-        if (ql <= l && r <= qr) {
-            apply_neg(u);
-            return;
-        }
-        pushdown(u, l, r);
-        int mid = l + r >> 1;
-        if (ql <= mid) neg(u << 1, l, mid, ql, qr);
-        if (qr > mid) neg(u << 1 | 1, mid + 1, r, ql, qr);
-        pushup(u);
-    }
+    void neg(int u, int l, int r, int ql, int qr) { update<false>(u, l, r, ql, qr, 0); }
     void neg(int l, int r) {
         l = max(l, 0), r = min(r, n - 1);
-        if (l > r) return;
-        neg(1, 0, n - 1, l, r);
+        if (l <= r) neg(1, 0, n - 1, l, r);
     }
-    Node query(int u, int l, int r, int ql, int qr) {
-        if (ql <= l && r <= qr) return tr[u];
-        pushdown(u, l, r);
-        int mid = (l + r) >> 1;
-        if (qr <= mid) return query(u << 1, l, mid, ql, qr);
-        if (ql > mid) return query(u << 1 | 1, mid + 1, r, ql, qr);
-        return merge(query(u << 1, l, mid, ql, qr), query(u << 1 | 1, mid + 1, r, ql, qr));
-    }
+    Node query(int u, int l, int r, int ql, int qr) { return fold(u, l, r, ql, qr); }
     Node query(int l, int r) {
         l = max(l, 0), r = min(r, n - 1);
-        if (l > r) return E;
-        return query(1, 0, n - 1, l, r);
+        return l <= r ? query(1, 0, n - 1, l, r) : E;
     }
-    T query1(int l, int r) {
-    	Node node = query(l, r);
-    	return node.sum;
+    T query1(int l, int r) { return query(l, r).sum; }
+    T query2(int l, int r) { return query(l, r).mx; }
+
+private:
+    void pull(size_t u) { tr[u] = merge(tr[u << 1], tr[u << 1 | 1]); }
+    void assign(size_t u, int len, T v) {
+        T ones = v ? T(len) : 0, zeros = v ? 0 : T(len);
+        tr[u] = {ones, ones, ones, T(len), zeros, zeros, zeros, ones};
+        if (len > 1) tag[u] = v ? SetOne : SetZero;
     }
-    T query2(int l, int r) {
-    	Node node = query(l, r);
-    	return node.mx;
+    void flip(size_t u) {
+        Node& a = tr[u];
+        swap(a.pre, a.pre0);
+        swap(a.suf, a.suf0);
+        swap(a.mx, a.mx0);
+        a.sum = a.len - a.sum;
+        if (a.len > 1) tag[u] = Tag(tag[u] ^ 1);
+    }
+    void push(size_t u, int l, int r) {
+        Tag t = tag[u];
+        if (t == Keep) return;
+        if (t == Flip) {
+            flip(u << 1);
+            flip(u << 1 | 1);
+        } else {
+            int mid = l + (r - l) / 2;
+            T v = t == SetOne;
+            assign(u << 1, mid - l + 1, v);
+            assign(u << 1 | 1, r - mid, v);
+        }
+        tag[u] = Keep;
+    }
+    void build_tree(size_t u, int l, int r, const vector<T>& a) {
+        if (l == r) {
+            assign(u, 1, a[l]);
+            return;
+        }
+        int mid = l + (r - l) / 2;
+        build_tree(u << 1, l, mid, a);
+        build_tree(u << 1 | 1, mid + 1, r, a);
+        tag[u] = Keep;
+        pull(u);
+    }
+    template<bool Set>
+    void update(size_t u, int l, int r, int ql, int qr, T v) {
+        if (ql <= l && r <= qr) {
+            if constexpr (Set) assign(u, r - l + 1, v);
+            else flip(u);
+            return;
+        }
+        push(u, l, r);
+        int mid = l + (r - l) / 2;
+        if (ql <= mid) update<Set>(u << 1, l, mid, ql, qr, v);
+        if (qr > mid) update<Set>(u << 1 | 1, mid + 1, r, ql, qr, v);
+        pull(u);
+    }
+    Node fold(size_t u, int l, int r, int ql, int qr) {
+        if (ql <= l && r <= qr) return tr[u];
+        push(u, l, r);
+        int mid = l + (r - l) / 2;
+        if (qr <= mid) return fold(u << 1, l, mid, ql, qr);
+        if (ql > mid) return fold(u << 1 | 1, mid + 1, r, ql, qr);
+        return merge(fold(u << 1, l, mid, ql, qr), fold(u << 1 | 1, mid + 1, r, ql, qr));
     }
 };
+

@@ -139,7 +139,7 @@ struct PersistentSegTree {
         return modify(root, L, R, p, v, 1);
     }
     Node query(int u, T l, T r, T ql, T qr) {
-        if (!u) return Z(l, r);
+        if (!u) return Z(max(l, ql), min(r, qr));
         if (ql <= l && r <= qr) return tr[u];
         T mid = midpoint(l, r);
         if (qr <= mid) return query(tr[u].ls, l, mid, ql, qr);

@@ -33,13 +33,16 @@ struct Block {
         cnt.resize(tot);
         best.resize(m, vector<int>(m));
         pre_cnt.resize(m, vector<int>(tot));
+        vector<int> tmp_cnt(tot);
         for (int b = 0; b < m; ++b) {
-            int mx_cnt = 0, val;
-            vector<int> tmp_cnt(tot);
-            for (int i = b * B; i < n; ++i) {
-                ++tmp_cnt[a[i]];
-                if (tmp_cnt[a[i]] > mx_cnt || tmp_cnt[a[i]] == mx_cnt && a[i] < val) mx_cnt = tmp_cnt[a[i]], val = a[i];
-                best[b][i / B] = val;
+            int mx_cnt = 0, val = a[b * B];
+            fill(tmp_cnt.begin(), tmp_cnt.end(), 0);
+            for (int c = b; c < m; ++c) {
+                for (int i = c * B, end = min(n, (c + 1) * B); i < end; ++i) {
+                    int x = a[i], f = ++tmp_cnt[x];
+                    if (f > mx_cnt || (f == mx_cnt && x < val)) mx_cnt = f, val = x;
+                }
+                best[b][c] = val;
             }
         }
         for (int b = 0; b < m; ++b) {
@@ -49,29 +52,36 @@ struct Block {
     }
     int query(int l, int r) {
         int bl = l / B, br = r / B;
-        int mx_cnt = 0, val;
-        auto update = [&](int x, int l = -1, int r = -1) -> void {
-            if (l > r) l = -1, r = -1;
-            ++cnt[x];
-            int cur_cnt = cnt[x];  // 散块中的出现次数
-            if (l != -1 && r != -1) cur_cnt += pre_cnt[r][x] - pre_cnt[l - 1][x];  // 完整块的出现次数
-            if (cur_cnt > mx_cnt || cur_cnt == mx_cnt && x < val) val = x, mx_cnt = cur_cnt;
-        };
-        if (bl == br) {
-            for (int i = l; i <= r; ++i) update(a[i]);
-            for (int i = l; i <= r; ++i) --cnt[a[i]];
-        } else {
+        int first = bl + (l != bl * B);
+        int past = br + (r + 1 == min(n, (br + 1) * B));
+        int mx_cnt = 0, val = a[l];
+        const int* right = nullptr;
+        const int* left = nullptr;
+        if (first < past) {
             // 完整块众数
-            if (bl + 1 <= br - 1) {
-                val = best[bl + 1][br - 1];
-                mx_cnt = pre_cnt[br - 1][val] - pre_cnt[bl][val];
+            val = best[first][past - 1];
+            right = pre_cnt[past - 1].data();
+            if (first) left = pre_cnt[first - 1].data();
+            mx_cnt = right[val] - (left ? left[val] : 0);
+        }
+        // 散块出现最多的值
+        auto update = [&](int p, int end) {
+            for (int i = p; i < end; ++i) {
+                int x = a[i], f = ++cnt[x];  // 散块中的出现次数
+                if (right) f += right[x] - (left ? left[x] : 0);  // 完整块的出现次数
+                if (f > mx_cnt || (f == mx_cnt && x < val)) val = x, mx_cnt = f;
             }
-            // 散块出现最多的值
-            for (int i = l; i < (bl + 1) * B; ++i) update(a[i], bl + 1, br - 1);
-            for (int i = br * B; i <= r; ++i) update(a[i], bl + 1, br - 1);
+        };
+        if (right) {
+            int low = first * B, high = min(n, past * B);
+            update(l, low);
+            update(high, r + 1);
             // 统计结束后清空临时桶的贡献
-            for (int i = l; i < (bl + 1) * B; ++i) --cnt[a[i]];
-            for (int i = br * B; i <= r; ++i) --cnt[a[i]];
+            for (int i = l; i < low; ++i) cnt[a[i]] = 0;
+            for (int i = high; i <= r; ++i) cnt[a[i]] = 0;
+        } else {
+            update(l, r + 1);
+            for (int i = l; i <= r; ++i) cnt[a[i]] = 0;
         }
         // xs[val] 为区间众数，mx_cnt 为众数出现次数
         return xs[val];

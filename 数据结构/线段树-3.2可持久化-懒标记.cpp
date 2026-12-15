@@ -81,6 +81,7 @@ struct PersistentLazySegTree {
         add_tag[u] += v;
     }
     // -----------------------------修改结束----------------------------------
+    // 部分修改时复制并下传已有标记。
     T L, R;
     vector<Node> tr;
     PersistentLazySegTree() {}
@@ -125,15 +126,7 @@ struct PersistentLazySegTree {
     }
     int modify(int u, T l, T r, T ql, T qr, T v) {
         int cur = clone(u, l, r);
-        if (ql <= l && r <= qr) {
-            apply_add(cur, l, r, v);
-            return cur;
-        }
-        T mid = midpoint(l, r);
-        if (ql <= mid) tr[cur].ls = modify(tr[cur].ls, l, mid, ql, qr, v);
-        if (qr > mid) tr[cur].rs = modify(tr[cur].rs, mid + 1, r, ql, qr, v);
-        pushup(cur);
-        add_node(tr[cur], l, r, add_tag[cur]);
+        modify_node(cur, l, r, ql, qr, v);
         return cur;
     }
     int apply(int root, T l, T r, T v) {
@@ -145,26 +138,21 @@ struct PersistentLazySegTree {
     int apply(int root, T p, T v) { return apply(root, p, p, v); }
     int set(int root, T p, T v) {
         if (p < L || p > R) return root;
-        T cur = get(root, p).sum;
-        return apply(root, p, v - cur);
+        return assign_point(root, L, R, p, v, 0);
     }
     Node query(int u, T l, T r, T ql, T qr, T tag) {
-        if (!u) {
+        if (!u || (ql <= l && r <= qr)) {
             l = max(l, ql), r = min(r, qr);
-            Node cur = Z(l, r);
-            add_node(cur, l, r, tag);
-            return cur;
-        }
-        if (ql <= l && r <= qr) {
-            Node cur = u ? tr[u] : Z(l, r);
-            add_node(cur, l, r, tag);
-            return cur;
+            Node res = u ? tr[u] : Z(l, r);
+            add_parts(l, r, tag, [&](T v) { add_node(res, l, r, v); });
+            return res;
         }
         T mid = midpoint(l, r);
-        if (u) tag += add_tag[u];
+        tag += add_tag[u];
         if (qr <= mid) return query(tr[u].ls, l, mid, ql, qr, tag);
         if (ql > mid) return query(tr[u].rs, mid + 1, r, ql, qr, tag);
-        return merge(query(tr[u].ls, l, mid, ql, qr, tag), query(tr[u].rs, mid + 1, r, ql, qr, tag));
+        return merge(query(tr[u].ls, l, mid, ql, qr, tag),
+                     query(tr[u].rs, mid + 1, r, ql, qr, tag));
     }
     Node query(int root, T l, T r) {
         if (l > r) return E;
@@ -173,4 +161,85 @@ struct PersistentLazySegTree {
         return query(root, L, R, l, r, 0);
     }
     Node get(int root, T p) { return query(root, p, p); }
+
+private:
+    template<class Add>
+    static void add_parts(T l, T r, T v, Add apply) {
+        if (!v) return;
+        if constexpr (is_integral_v<T> && is_signed_v<T>) {
+            T len = r - l + 1, product;
+            if (__builtin_mul_overflow(v, len, &product)) {
+                // 总和可以表示时，增量乘长度仍可能超出 T。
+                T step = (v > 0 ? numeric_limits<T>::max() : numeric_limits<T>::lowest()) / len;
+                while (v > 0 ? v > step : v < step) {
+                    apply(step);
+                    v -= step;
+                }
+            }
+        }
+        apply(v);
+    }
+    void inherit(int u, T l, T r, T v) {
+        add_parts(l, r, v, [&](T part) { apply_add(u, l, r, part); });
+        if (l == r) add_tag[u] = 0;
+    }
+    int assign_point(int u, T l, T r, T p, T v, T carry) {
+        if (l == r) {
+            Node old = u ? tr[u] : Z(l, r);
+            if (carry) add_node(old, l, r, carry);
+            if (old.sum == v) return u;
+            int cur = clone(u, l, r);
+            leaf(cur, l, v);
+            add_tag[cur] = 0;
+            return cur;
+        }
+        T mid = midpoint(l, r);
+        carry += add_tag[u];
+        int ls = tr[u].ls, rs = tr[u].rs;
+        if (p <= mid) {
+            int next = assign_point(ls, l, mid, p, v, carry);
+            if (next == ls) return u;
+            ls = next;
+            if (carry) {
+                rs = clone(rs, mid + 1, r);
+                inherit(rs, mid + 1, r, carry);
+            }
+        } else {
+            int next = assign_point(rs, mid + 1, r, p, v, carry);
+            if (next == rs) return u;
+            rs = next;
+            if (carry) {
+                ls = clone(ls, l, mid);
+                inherit(ls, l, mid, carry);
+            }
+        }
+        int cur = clone(u, l, r);
+        tr[cur].ls = ls, tr[cur].rs = rs;
+        add_tag[cur] = 0;
+        pushup(cur);
+        return cur;
+    }
+    void modify_node(int u, T l, T r, T ql, T qr, T v) {
+        if (ql <= l && r <= qr) {
+            apply_add(u, l, r, v);
+            if (l == r) add_tag[u] = 0;
+            return;
+        }
+        // 只把标记下传到本次新版本的节点。
+        T mid = midpoint(l, r), tag = add_tag[u];
+        int ls = tr[u].ls, rs = tr[u].rs;
+        if (tag || ql <= mid) {
+            ls = clone(ls, l, mid);
+            if (tag) inherit(ls, l, mid, tag);
+            if (ql <= mid) modify_node(ls, l, mid, ql, qr, v);
+        }
+        if (tag || qr > mid) {
+            rs = clone(rs, mid + 1, r);
+            if (tag) inherit(rs, mid + 1, r, tag);
+            if (qr > mid) modify_node(rs, mid + 1, r, ql, qr, v);
+        }
+        tr[u].ls = ls, tr[u].rs = rs;
+        add_tag[u] = 0;
+        pushup(u);
+    }
 };

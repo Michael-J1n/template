@@ -8,8 +8,8 @@ struct BIT {
     BIT(int _n) : n(_n) { c.resize(n + 1); }
     BIT(vector<T>& a) : n(a.size()) {
         c.resize(n + 1);
-        for (int i = 1; i <= n; ++i) c[i] = a[i - 1];
         for (int i = 1; i <= n; ++i) {
+            c[i] += (long long)a[i - 1];
             int j = i + (i & -i);
             if (j <= n) c[j] += c[i];
         }
@@ -18,7 +18,12 @@ struct BIT {
         ++id;
         for (int i = id; i <= n; i += i & -i) c[i] += val;
     }
-    void set(int id, T val) { add(id, val - get(id)); }
+    void set(int id, T val) {
+        if constexpr (is_integral_v<T>) {
+            unsigned long long d = (unsigned long long)val - get(id);
+            for (int i = id + 1; i <= n; i += i & -i) c[i] = (long long)(c[i] + d);
+        } else add(id, val - get(id));
+    }
     long long pref_sum(int id) {
         ++id;
         long long sum = 0;
@@ -29,7 +34,12 @@ struct BIT {
         if (l > r) return 0;
         return pref_sum(r) - (l ? pref_sum(l - 1) : 0);
     }
-    long long get(int id) { return range_sum(id, id); }
+    long long get(int id) {
+        int i = id + 1, l = i & (i - 1);
+        long long sum = 0;
+        for (int j = i - 1; j > l; j &= j - 1) sum += c[j];
+        return c[i] - sum;
+    }
     int kth(long long k) {
         int pos = 0;
         for (int i = __lg(n); ~i; --i) {
@@ -66,16 +76,22 @@ struct KSmallestSum {
         cnt = BIT<long long>(vs.size()), sum = BIT<long long>(vs.size());
     }
     void add(T x, int d = 1) {
-        int id = lower_bound(vs.begin(), vs.end(), x) - vs.begin();
-        cnt.add(id, d), sum.add(id, 1LL * x * d), sz += d;
+        int id = lower_bound(vs.begin(), vs.end(), x) - vs.begin() + 1;
+        long long v = 1LL * x * d;
+        for (int i = id; i <= cnt.n; i += i & -i) cnt.c[i] += d, sum.c[i] += v;
+        sz += d;
     }
     void erase(T x) { add(x, -1); }
     long long query(long long k) {
         if (!k) return 0;
-        int id = cnt.kth(k);
-        long long c = cnt.pref_sum(id - 1), s = sum.pref_sum(id - 1);
-        return s + (k - c) * vs[id];
+        int pos = 0;
+        long long s = 0;
+        for (int i = __lg(cnt.n); ~i; --i) {
+            int nxt = pos + (1 << i);
+            if (nxt <= cnt.n && cnt.c[nxt] < k) pos = nxt, k -= cnt.c[nxt], s += sum.c[nxt];
+        }
+        return s + k * vs[pos];
     }
-    long long query_max(long long k) { return query(sz) - query(sz - k); }
+    long long query_max(long long k) { return k ? sum.pref_sum(sum.n - 1) - query(sz - k) : 0; }
     void clear() { cnt.clear(), sum.clear(), sz = 0; }
 };

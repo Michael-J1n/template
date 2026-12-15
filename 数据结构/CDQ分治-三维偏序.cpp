@@ -19,9 +19,9 @@ struct ValueBIT {
     int find(int x) { return ranges::lower_bound(xs, x) - xs.begin(); }
     void add(int x, int val) {
         int id = find(x); ++id;
-        tot_cnt += val;
-        total_sum += 1LL * x * val;
-        for (int i = id; i <= n; i += i & -i) c[i] += val, s[i] += 1LL * x * val;
+        long long d = 1LL * x * val;
+        tot_cnt += val, total_sum += d;
+        for (int i = id; i <= n; i += i & -i) c[i] += val, s[i] += d;
     }
     pair<int, long long> pref_query(int id) {
         ++id;
@@ -30,8 +30,16 @@ struct ValueBIT {
         for (int i = id; i >= 1; i &= i - 1) cnt += c[i], sum += s[i];
         return {cnt, sum};
     }
-    int pref_sum(int id) { return pref_query(id).first; }
-    long long pref_value_sum(int id) { return pref_query(id).second; }
+    int pref_sum(int id) {
+        int cnt = 0;
+        for (int i = id + 1; i > 0; i &= i - 1) cnt += c[i];
+        return cnt;
+    }
+    long long pref_value_sum(int id) {
+        long long sum = 0;
+        for (int i = id + 1; i > 0; i &= i - 1) sum += s[i];
+        return sum;
+    }
     pair<int, long long> query_le(int x) {
         int id = ranges::upper_bound(xs, x) - xs.begin() - 1;
         if (id < 0) return {0, 0};
@@ -48,14 +56,20 @@ struct ValueBIT {
         auto [cnt2, sum2] = query_lt(l);
         return {cnt1 - cnt2, sum1 - sum2};
     }
-    int count_le(int x) { return query_le(x).first; }
-    int count_lt(int x) { return query_lt(x).first; }
-    int count_range(int l, int r) { return query_range(l, r).first; }
-    int count(int x) { return count_range(x, x); }
-    long long sum_le(int x) { return query_le(x).second; }
-    long long sum_lt(int x) { return query_lt(x).second; }
-    long long sum_range(int l, int r) { return query_range(l, r).second; }
-    long long sum(int x) { return sum_range(x, x); }
+    int count_le(int x) { return pref_sum(ranges::upper_bound(xs, x) - xs.begin() - 1); }
+    int count_lt(int x) { return pref_sum(find(x) - 1); }
+    int count_range(int l, int r) { return l <= r ? count_le(r) - count_lt(l) : 0; }
+    int count(int x) {
+        int id = find(x);
+        if (id == n || xs[id] != x) return 0;
+        int i = id + 1, l = i & (i - 1), cnt = c[i];
+        for (int j = i - 1; j > l; j &= j - 1) cnt -= c[j];
+        return cnt;
+    }
+    long long sum_le(int x) { return pref_value_sum(ranges::upper_bound(xs, x) - xs.begin() - 1); }
+    long long sum_lt(int x) { return pref_value_sum(find(x) - 1); }
+    long long sum_range(int l, int r) { return l <= r ? sum_le(r) - sum_lt(l) : 0; }
+    long long sum(int x) { return 1LL * x * count(x); }
     int size() { return tot_cnt; }
     long long tot_sum() { return total_sum; }
     int kth(int k) {
@@ -74,17 +88,18 @@ struct ValueBIT {
  * 
  * 参数：
  * 1. [l,r] 代表要计算的区间
- * 2. a 代表按照第一维 x 升序排序后的数组；tmp 是归并排序辅助数组，初始化为 a 即可
- * 3. bit 为权值树状数组，z 值域作为下标
+ * 2. solve_cdq 保证先按 (x,y,z) 排序；归并后 a 按 y 排序。tmp 是归并排序辅助数组，初始化为 a 即可。
+ * 3. bit 须覆盖所有 z。只临时更新计数桶，返回时恢复原值。
  * 
  * 算法：
- * 思想是分治；对于 [l,r] 上的问题，假设已经做完 [l,mid],[mid+1,r]，剩下的贡献是左边给右边的贡献。
- * 点预先按第一维 x 排序，solve_cdq 统计左半对右半的贡献；分治过程中区间按第二维 y 归并有序，第三维 z 使用 ValueBIT 维护。这样进入 [l,r] 时保证左半的所有 x 都小于右半的所有 y，结束后保证所有点按照 y 升序排序
+ * 对于 [l,r]，先计算 [l,mid] 与 [mid+1,r] 各自的贡献，再统计左边给右边的贡献。
+ * 同 x 时先按 y、z 排序，保证来自右侧的遗漏贡献只可能是完全相同的点。
+ * 分治时按 y 归并，并用 z 的离散编号累计左半贡献。
  *
- * 答案：solve(0, a.size() - 1)
+ * 调用：solve_cdq(0, a.size() - 1, a, tmp, bit)
  * 对于一个点 (x,y,z)，其所在 node，满足条件的答案数为：node.ans + node.cnt - 1
  * 
- * 复杂度：O(n log^2 n)
+ * 时间 O(n log n log(V+1))，空间 O(n+V)，V 为预离散的 z 值数。
  */
 struct Node {
     int x, y, z;
@@ -95,30 +110,52 @@ struct Node {
     }
 };
 void solve_cdq(int l, int r, vector<Node>& a, vector<Node>& tmp, ValueBIT& bit) {
-    if (l == r) return;
-    int mid = l + r >> 1;
-    solve_cdq(l, mid, a, tmp, bit), solve_cdq(mid + 1, r, a, tmp, bit);
-    // 左右内部贡献计算结束；保证左半 x 都小于右半 x，并且两半内部都按照 y 升序排序
-    int i = l;
-    for (int j = mid + 1; j <= r; ++j) {
-        // 加入满足第二维度要求的元素
-        while (i <= mid && a[i].y <= a[j].y) {
-            bit.add(a[i].z, a[i].cnt);
-            ++i;
+    if (l >= r) return;
+    auto key = [](const Node& x) { return tie(x.x, x.y, x.z); };
+    auto cmp = [&](const Node& x, const Node& y) { return key(x) < key(y); };
+    auto first = a.begin() + l, last = a.begin() + r + 1;
+    if (!is_sorted(first, last, cmp)) sort(first, last, cmp);
+
+    // 完全相同的点若尚未聚合，先记录右侧重合点的贡献。
+    int same = 0;
+    for (int i = r; i >= l; --i) {
+        if (i == r || key(a[i]) != key(a[i + 1])) same = 0;
+        a[i].ans += same;
+        same += a[i].cnt;
+    }
+    for (int i = l; i <= r; ++i) a[i].z = bit.find(a[i].z) + 1;
+
+    auto add = [&](int z, int v) {
+        for (int i = z; i <= bit.n; i += i & -i) bit.c[i] += v;
+    };
+    auto count = [&](int z) {
+        int res = 0;
+        for (int i = z; i; i &= i - 1) res += bit.c[i];
+        return res;
+    };
+    auto cdq = [&](auto&& self, int l, int r) -> void {
+        if (l == r) return;
+        int mid = l + (r - l) / 2;
+        self(self, l, mid), self(self, mid + 1, r);
+        // 左右内部贡献计算结束；左半 x 不大于右半 x，两半内部都按照 y 升序排序。
+        int i = l, j = mid + 1, p = l;
+        while (i <= mid && j <= r) {
+            if (a[i].y <= a[j].y) {
+                add(a[i].z, a[i].cnt);  // 加入满足第二维度要求的元素
+                tmp[p++] = a[i++];
+            } else {
+                a[j].ans += count(a[j].z);  // 对于第三个维度进行统计
+                tmp[p++] = a[j++];
+            }
         }
-        // 对于第三个维度进行统计
-        a[j].ans += bit.count_le(a[j].z);
-    }
-    // 撤销全局 BIT 的贡献
-    for (int j = l; j < i; j++) bit.add(a[j].z, -a[j].cnt);
-    // 归并排序保证 y 按照升序
-    i = l;
-    int j = mid + 1, p = l;
-    while (i <= mid && j <= r) {
-        if (a[i].y <= a[j].y) tmp[p++] = a[i++];
-        else tmp[p++] = a[j++];
-    }
-    while (i <= mid) tmp[p++] = a[i++];
-    while (j <= r) tmp[p++] = a[j++];
-    for (int k = l; k <= r; k++) a[k] = tmp[k];
+        while (j <= r) {
+            a[j].ans += count(a[j].z);
+            tmp[p++] = a[j++];
+        }
+        for (int k = l; k < i; ++k) add(a[k].z, -a[k].cnt);  // 撤销全局 BIT 的贡献
+        copy(a.begin() + i, a.begin() + mid + 1, tmp.begin() + p);
+        copy(tmp.begin() + l, tmp.begin() + r + 1, a.begin() + l);  // 归并排序保证 y 按照升序
+    };
+    cdq(cdq, l, r);
+    for (int i = l; i <= r; ++i) a[i].z = bit.xs[a[i].z - 1];
 }

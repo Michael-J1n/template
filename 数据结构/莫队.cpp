@@ -27,16 +27,20 @@ vector<int> moAlgorithm(vector<int>& a, vector<Query>& qs) {
     int n = a.size();
     int q = qs.size();
     // 离散化
-    vector<int> xs = a;
-    sort(xs.begin(), xs.end()); xs.erase(unique(xs.begin(), xs.end()), xs.end());
-    int tot = xs.size();
-    auto find = [&](int x) -> int { return ranges::lower_bound(xs, x) - xs.begin(); };
-    for (int i = 0; i < n; ++i) a[i] = find(a[i]);
+    int tot;
+    {
+        vector<int> xs = a;
+        sort(xs.begin(), xs.end()); xs.erase(unique(xs.begin(), xs.end()), xs.end());
+        tot = xs.size();
+        for (int& x : a) x = lower_bound(xs.begin(), xs.end(), x) - xs.begin();
+    }
     // 对查询分块；蛇形排序
-    int B = sqrt(n) + 1;
-    // int B = max(1, int(n / sqrt(q)));
+    if (!q) return {};
+    double B = max(1.0, n / sqrt(double(q)));
+    int k = __lg(unsigned(B));
+    if (B > (1u << k) * sqrt(2.0)) ++k;
     ranges::sort(qs, [&](const Query& x, const Query& y) {
-        int bx = x.l / B, by = y.l / B;
+        int bx = x.l >> k, by = y.l >> k;
         if (bx != by) return bx < by;
         if (bx & 1) return x.r > y.r;
         return x.r < y.r;
@@ -45,7 +49,7 @@ vector<int> moAlgorithm(vector<int>& a, vector<Query>& qs) {
     vector<int> cnt(tot);                   // 频率统计桶
     vector<int> ans(q);                     // 询问对应的答案
     int cur = 0;                            // 维护当前答案
-    int L = 0, R = -1;                      // 当前区间左右端点
+    int L = qs.front().l, R = L - 1;                      // 当前区间左右端点
     auto add = [&](int i) -> void {         // 下标为 i 的元素进入查询区间
         int x = a[i];
         if (cnt[x] == 0) ++cur;
@@ -59,10 +63,15 @@ vector<int> moAlgorithm(vector<int>& a, vector<Query>& qs) {
     /* ------------------------------------------------------------- */
     // 处理查询
     for (auto& [l, r, id] : qs) {
+        if (l > R || r < L) {
+            while (L <= R) del(L++);
+            L = l, R = l - 1;
+        } else {
+            while (L < l) del(L++);
+            while (R > r) del(R--);
+        }
         while (L > l) add(--L);
         while (R < r) add(++R);
-        while (L < l) del(L++);
-        while (R > r) del(R--);
         ans[id] = cur;
     }
     return ans;

@@ -55,9 +55,9 @@ struct ValueBIT {
     int find(int x) { return ranges::lower_bound(xs, x) - xs.begin(); }
     void add(int x, int val) {
         int id = find(x); ++id;
-        tot_cnt += val;
-        total_sum += 1LL * x * val;
-        for (int i = id; i <= n; i += i & -i) c[i] += val, s[i] += 1LL * x * val;
+        long long d = 1LL * x * val;
+        tot_cnt += val, total_sum += d;
+        for (int i = id; i <= n; i += i & -i) c[i] += val, s[i] += d;
     }
     pair<int, long long> pref_query(int id) {
         ++id;
@@ -66,8 +66,16 @@ struct ValueBIT {
         for (int i = id; i >= 1; i &= i - 1) cnt += c[i], sum += s[i];
         return {cnt, sum};
     }
-    int pref_sum(int id) { return pref_query(id).first; }
-    long long pref_value_sum(int id) { return pref_query(id).second; }
+    int pref_sum(int id) {
+        int cnt = 0;
+        for (int i = id + 1; i > 0; i &= i - 1) cnt += c[i];
+        return cnt;
+    }
+    long long pref_value_sum(int id) {
+        long long sum = 0;
+        for (int i = id + 1; i > 0; i &= i - 1) sum += s[i];
+        return sum;
+    }
     pair<int, long long> query_le(int x) {
         int id = ranges::upper_bound(xs, x) - xs.begin() - 1;
         if (id < 0) return {0, 0};
@@ -84,14 +92,20 @@ struct ValueBIT {
         auto [cnt2, sum2] = query_lt(l);
         return {cnt1 - cnt2, sum1 - sum2};
     }
-    int count_le(int x) { return query_le(x).first; }
-    int count_lt(int x) { return query_lt(x).first; }
-    int count_range(int l, int r) { return query_range(l, r).first; }
-    int count(int x) { return count_range(x, x); }
-    long long sum_le(int x) { return query_le(x).second; }
-    long long sum_lt(int x) { return query_lt(x).second; }
-    long long sum_range(int l, int r) { return query_range(l, r).second; }
-    long long sum(int x) { return sum_range(x, x); }
+    int count_le(int x) { return pref_sum(ranges::upper_bound(xs, x) - xs.begin() - 1); }
+    int count_lt(int x) { return pref_sum(find(x) - 1); }
+    int count_range(int l, int r) { return l <= r ? count_le(r) - count_lt(l) : 0; }
+    int count(int x) {
+        int id = find(x);
+        if (id == n || xs[id] != x) return 0;
+        int i = id + 1, l = i & (i - 1), cnt = c[i];
+        for (int j = i - 1; j > l; j &= j - 1) cnt -= c[j];
+        return cnt;
+    }
+    long long sum_le(int x) { return pref_value_sum(ranges::upper_bound(xs, x) - xs.begin() - 1); }
+    long long sum_lt(int x) { return pref_value_sum(find(x) - 1); }
+    long long sum_range(int l, int r) { return l <= r ? sum_le(r) - sum_lt(l) : 0; }
+    long long sum(int x) { return 1LL * x * count(x); }
     int size() { return tot_cnt; }
     long long tot_sum() { return total_sum; }
     int kth(int k) {

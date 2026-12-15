@@ -8,7 +8,7 @@ using namespace std;
  * 注意由于是连续段长，线段树下标 i 表示离散化后的 y 小段 [ys[i], ys[i + 1])
  * 前置条件：每个矩形满足 x1<=x2、y1<=y2
  * 
- * 复杂度：O(n log n)，其中 n 为 rects.size()
+ * 复杂度：O(n + k log(k+1)) 时间、O(n) 空间，k 为非退化矩形数
  */
 struct Event {
     // 横坐标：x；纵坐标范围：[y1,y2]；事件：v=1 代表边进入，v=-1 代表边出去
@@ -26,8 +26,8 @@ struct ScanSegTree {
     vector<long long> len;  // 当前节点区间内，覆盖区间的并集长度
     vector<int>& ys;
     ScanSegTree(int _n, vector<int>& _ys) : n(_n), ys(_ys) {
-        cnt.assign(n * 4 + 5, 0);
-        len.assign(n * 4 + 5, 0);
+        cnt.assign(2 * bit_ceil(size_t(n)), 0);
+        len.assign(2 * bit_ceil(size_t(n)), 0);
     }
     void pushup(int u, int l, int r) {
         if (cnt[u]) len[u] = 1LL * ys[r + 1] - ys[l];  // 被某个区间完整覆盖了，因此并集长度就是区间长度；否则递归下去计算
@@ -54,37 +54,38 @@ struct ScanSegTree {
     }
 };
 long long scanLine(vector<array<int, 4>>& rects) {
-    vector<Event> evs; evs.reserve(rects.size() * 2);
-    vector<int> ys; ys.reserve(rects.size() * 2);
-    for (auto& a : rects) {
-        int x1 = a[0], y1 = a[1], x2 = a[2], y2 = a[3];
-        evs.push_back({x1, y1, y2, 1});
-        evs.push_back({x2, y1, y2, -1});
-        ys.emplace_back(y1), ys.emplace_back(y2);
+    vector<int> ys;
+    ys.reserve(rects.size() * 2);
+    for (const auto& [x1, y1, x2, y2] : rects) {
+        if (x1 == x2 || y1 == y2) continue;
+        ys.push_back(y1);
+        ys.push_back(y2);
     }
-    if (evs.empty()) return 0;
+    if (ys.empty()) return 0;
+    vector<Event> evs;
+    evs.reserve(ys.size());
+    sort(ys.begin(), ys.end());
+    ys.erase(unique(ys.begin(), ys.end()), ys.end());
+    for (const auto& [x1, y1, x2, y2] : rects) {
+        if (x1 == x2 || y1 == y2) continue;
+        int l = lower_bound(ys.begin(), ys.end(), y1) - ys.begin();
+        int r = lower_bound(ys.begin(), ys.end(), y2) - ys.begin();
+        evs.push_back({x1, l, r, 1});
+        evs.push_back({x2, l, r, -1});
+    }
+    ScanSegTree tr(ys.size() - 1, ys);
+    sort(evs.begin(), evs.end(), [](const Event& a, const Event& b) { return a.x < b.x; });
     long long res = 0;
-    // 对于值域进行离散化，ys[i] 表示第 i 个离散化坐标
-    // 规定值域区间均为左闭右开
-    // 线段树叶子 i 表示 [ys[i], ys[i+1]) 这一段区间；因此线段树节点 [l,r] 对应真实坐标区间 [ys[l], ys[r+1]).
-    sort(ys.begin(), ys.end()); ys.erase(unique(ys.begin(), ys.end()), ys.end());
-    int m = ys.size() - 1;
-    ScanSegTree tr(m, ys);
-    sort(evs.begin(), evs.end());
     int lastx = evs[0].x;
-    for (int i = 0; i < evs.size();) {
+    for (size_t i = 0; i < evs.size();) {
         int x = evs[i].x;
-        // 在整个 [lastx, x) 区间内，活跃矩形集合没有发生改变
+        // 在 [lastx, x) 内，活跃矩形集合不变。
         res += tr.query() * (1LL * x - lastx);
-        int j = i;
-        while (j < evs.size() && evs[j].x == x) {
-            int l = lower_bound(ys.begin(), ys.end(), evs[j].y1) - ys.begin();
-            int r = lower_bound(ys.begin(), ys.end(), evs[j].y2) - ys.begin() - 1;
-            // y 轴值域区间 [y1, y2) 对应的线段树节点为 [l, r]
-            if (l <= r) tr.add(l, r, evs[j].v);
-            ++j;
-        }
-        lastx = x, i = j;
+        do {
+            const auto& e = evs[i++];
+            tr.add(e.y1, e.y2 - 1, e.v);
+        } while (i < evs.size() && evs[i].x == x);
+        lastx = x;
     }
     return res;
 }

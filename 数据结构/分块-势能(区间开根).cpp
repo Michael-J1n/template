@@ -7,9 +7,9 @@ struct blockDecomposition {
     vector<long long> sum;                  // sum: sum of a in each block without lazy tags
     vector<char> done;                      // done: is true when range max <=1
     long long isqrt(long long x) {
-        long long y = sqrtl((long double)x);
-        while (y + 1 <= x / (y + 1)) ++y;
-        while (y > 0 && y > x / y) --y;
+        unsigned long long y = sqrt((double)x), v = x;
+        while ((y + 1) * (y + 1) <= v) ++y;
+        while (y * y > v) --y;
         return y;
     }
     blockDecomposition(const vector<long long>& nums) {
@@ -23,56 +23,40 @@ struct blockDecomposition {
             int id = i / B;
             sum[id] += a[i];
         }
-        for (int i = 0; i < m; ++i) {
-            rebuild(i);
-        }
+        active.resize(m);
+        for (int i = 0; i < m; ++i) rebuild(i);
     }
     void rebuild(int b) {
-        long long mx = 0;
-        for (int i = b * B; i < min(n, (b + 1) * B); ++i) mx = max(mx, a[i]);
-        done[b] = mx <= 1;
+        int cnt = 0;
+        for (int i = b * B; i < end(b); ++i) cnt += a[i] > 1;
+        active[b] = cnt;
+        done[b] = !cnt;
     }
-    void apply(int i) {
-        int id = i / B;
-        sum[id] -= a[i];
-        a[i] = isqrt(a[i]);
-        sum[id] += a[i];
-    }
+    void apply(int i) { apply_point(i / B, i); }
     void sqt(int l, int r) {
-        int bl = l / B, br = r / B;
-        if (bl == br) {
-        	if (done[bl]) return;
-            for (int i = l; i <= r; ++i) apply(i);
-            rebuild(bl);
-        } else {
-            if (!done[bl]) {
-            	for (int i = l; i < (bl + 1) * B; ++i) apply(i);
-            	rebuild(bl);
-            }
-            for (int b = bl + 1; b < br; ++b) {
-            	if (!done[b]) {
-            		for (int i = b * B; i < min(n, (b + 1) * B); ++i) apply(i);
-            		rebuild(b);
-            	}
-            }
-            if (!done[br]) {
-            	for (int i = br * B; i <= r; ++i) apply(i);
-            	rebuild(br);
-            }
+        for (int b = l / B, last = r / B; b <= last; ++b) {
+            if (done[b]) continue;
+            int low = max(l, b * B), high = min(r + 1, end(b));
+            for (int i = low; i < high; ++i) apply_point(b, i);
         }
     }
     long long query(int l, int r) {
-        int bl = l / B, br = r / B;
         long long res = 0;
-        if (bl == br) {
-            for (int i = l; i <= r; ++i) res += a[i];
-        } else {
-            for (int i = l; i < (bl + 1) * B; ++i) res += a[i];
-            for (int b = bl + 1; b < br; ++b) {
-                res += sum[b];
-            }
-            for (int i = br * B; i <= r; ++i) res += a[i];
+        for (int b = l / B, last = r / B; b <= last; ++b) {
+            int low = max(l, b * B), high = min(r + 1, end(b));
+            if (low == b * B && high == end(b)) res += sum[b];
+            else for (int i = low; i < high; ++i) res += a[i];
         }
         return res;
+    }
+private:
+    vector<int> active;
+    int end(int b) const { return b * B + min(B, n - b * B); }
+    void apply_point(int b, int i) {
+        if (a[i] <= 1) return;
+        long long v = isqrt(a[i]);
+        sum[b] -= a[i] - v;
+        a[i] = v;
+        if (v <= 1) done[b] = --active[b] == 0;
     }
 };

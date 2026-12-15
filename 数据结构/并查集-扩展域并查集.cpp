@@ -5,7 +5,7 @@ struct UFS {
 	int n, cc;
     int mx;
 	vector<int> pa, sz;
-	UFS(int _n) : n(_n), cc(_n), mx(1) {
+	UFS(int _n) : n(_n), cc(_n), mx(_n != 0) {
 		pa.resize(n), sz.resize(n);
 		for (int i = 0; i < n; ++i) pa[i] = i, sz[i] = 1;
 	}

@@ -16,14 +16,12 @@ struct LazyHeap {
     unordered_map<int, int> erased;
     unordered_map<int, int> cnt;
     void prune() {
-        while (!pq.empty()) {
-            ll x = pq.top();
-            auto it = erased.find(x);
-            if (it != erased.end() && it->second > 0) {
-                if (--it->second == 0) erased.erase(it);
-                pq.pop();
-            }
-            else break;
+        while (!erased.empty() && !pq.empty()) {
+            auto it = erased.find(pq.top());
+            if (it == erased.end()) break;
+            if (--it->second == 0) erased.erase(it);
+            --pending;
+            pq.pop();
         }
     }
     void push(int x) {
@@ -31,18 +29,21 @@ struct LazyHeap {
         ++cnt[x];
     }
     bool erase(int x) {
-	    auto it = cnt.find(x);
-	    if (it == cnt.end() || it->second == 0) return false;
-	    if (--it->second == 0) cnt.erase(it);
-	    ++erased[x];
-	    return true;
-	}
+        auto it = cnt.find(x);
+        if (it == cnt.end() || it->second == 0) return false;
+        if (--it->second == 0) cnt.erase(it);
+        if (pq.top() == x) pq.pop();
+        else ++erased[x], ++pending;
+        compact();
+        return true;
+    }
     void pop() {
         prune();
         if (pq.empty()) return;
-        ll x = pq.top(); pq.pop();
+        int x = pq.top(); pq.pop();
         auto it = cnt.find(x);
         if (it != cnt.end() && --it->second == 0) cnt.erase(it);
+        compact();
     }
     int top() {
         prune();
@@ -51,6 +52,31 @@ struct LazyHeap {
     bool empty() {
         prune();
         return cnt.empty();
+    }
+    size_t pending = [this] {
+        size_t count = 0;
+        for (auto& item : erased) count += item.second;
+        return count;
+    }();
+private:
+    void compact() {
+        if constexpr (is_move_assignable_v<Cmp>) {
+            size_t live = pq.size() - pending;
+            if (pending < live + 64) return;
+            vector<int> a;
+            a.reserve(live);
+            for (auto [x, count] : cnt) a.insert(a.end(), count, x);
+            using Queue = decltype(pq);
+            struct Rebuilt : Queue {
+                Rebuilt(Queue&& old, vector<int>&& live) : Queue(move(old)) {
+                    this->c = move(live);
+                    make_heap(this->c.begin(), this->c.end(), this->comp);
+                }
+            };
+            pq = Rebuilt(move(pq), move(a));
+            erased.clear();
+            pending = 0;
+        }
     }
 };
 struct DualHeap {
@@ -65,25 +91,23 @@ struct DualHeap {
     DualHeap(int _k) : k(_k), sum(0), sz1(0), sz2(0) {}
     void adjust() {
         while (sz1 < k && sz2 > 0) {
-            if (large.empty()) break;
             int x = large.top(); large.pop();
             sum += x, ++sz1, --sz2;
             small.push(x);
         }
         while (sz1 > k) {
-            if (small.empty()) break;
             int x = small.top(); small.pop();
             sum -= x, --sz1, ++sz2;
             large.push(x);
         }
     }
     void emplace(int x) {
-	    if (!small.empty() && x <= small.top()) small.push(x), sum += x, ++sz1;
+	    if (sz1 && x <= small.top()) small.push(x), sum += x, ++sz1;
 	    else large.push(x), ++sz2;
 	    adjust();
 	}
 	void erase(int x) {
-	    if (!small.empty() && x <= small.top()) {
+	    if (sz1 && x <= small.top()) {
 	        if (small.erase(x)) sum -= x, --sz1;
 	        else if (large.erase(x)) --sz2;
 	        else return;
@@ -103,8 +127,11 @@ struct DualHeap {
  * 均摊复杂度：插入删除均为 O(log(sz))，因此整体 O(nlog(sz))
  * */
 vector<long long> slideWindow(vector<int>& nums, int sz, int k) {
-	DualHeap dh(k);
-	vector<long long> res;
+    int windows = max(0, int(nums.size()) - sz + 1);
+    if (!k && sz > 0) return vector<long long>(windows);
+    DualHeap dh(k);
+    vector<long long> res;
+    res.reserve(windows);
 	for (int i = 0; i < nums.size(); ++i) {
 		int id = i - sz;
 		if (id >= 0) dh.erase(nums[id]);

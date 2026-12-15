@@ -71,9 +71,9 @@ struct SegTree {
     int n;
     vector<Node> tr;
     SegTree() {}
-    SegTree(int _n) : n(_n) { tr.assign(n * 4 + 5, Z); }
+    SegTree(int _n) : n(_n) { tr.assign(2 * bit_ceil(size_t(n)), Z); }
     SegTree(const vector<T>& a) : n(a.size()) {
-        tr.assign(n * 4 + 5, E);
+        tr.assign(2 * bit_ceil(size_t(n)), E);
         build(1, 0, n - 1, a);
     }
     void pushup(int u) { tr[u] = merge(tr[u << 1], tr[u << 1 | 1]); }
@@ -132,102 +132,136 @@ struct SegTree {
     int size() { return n; }
     vector<T> to_vec() {
         vector<T> a(n);
-        for (int i = 0; i < n; ++i) a[i] = get(i);
+        if (n) collect(1, 0, n - 1, a);
         return a;
     }
     /*-----------------------------------------binary search on tree--------------------------------------------------*/
     template<class F>
     int find_first(int u, int l, int r, int ql, int qr, F check) {
-        if (qr < l || r < ql) return n;
-        if (ql <= l && r <= qr && !check(tr[u])) return n;
-        if (l == r) return l;
-        int mid = (l + r) >> 1;
-        int res = find_first(u << 1, l, mid, ql, qr, check);
-        if (res != n) return res;
-        return find_first(u << 1 | 1, mid + 1, r, ql, qr, check);
+        return find_first_dfs(u, l, r, ql, qr, check);
     }
     template<class F>
     int find_first(int l, int r, F check) {
         l = max(l, 0), r = min(r, n - 1);
         if (l > r) return n;
-        return find_first(1, 0, n - 1, l, r, check);
+        return find_first_dfs(1, 0, n - 1, l, r, check);
     }
     template<class F>
     int find_last(int u, int l, int r, int ql, int qr, F check) {
-        if (qr < l || r < ql) return -1;
-        if (ql <= l && r <= qr && !check(tr[u])) return -1;
-        if (l == r) return l;
-        int mid = (l + r) >> 1;
-        int res = find_last(u << 1 | 1, mid + 1, r, ql, qr, check);
-        if (res != -1) return res;
-        return find_last(u << 1, l, mid, ql, qr, check);
+        return find_last_dfs(u, l, r, ql, qr, check);
     }
     template<class F>
     int find_last(int l, int r, F check) {
         l = max(l, 0), r = min(r, n - 1);
         if (l > r) return -1;
-        return find_last(1, 0, n - 1, l, r, check);
+        return find_last_dfs(1, 0, n - 1, l, r, check);
     }
     template<class F>
     int bisect_right(int u, int l, int r, int ql, int qr, Node& cur, F check) {
-        if (qr < l || r < ql) return n;
-        if (ql <= l && r <= qr) {
-            Node nxt = merge(cur, tr[u]);
-            if (check(nxt)) {
-                cur = nxt;
-                return n;
-            }
-            if (l == r) return l;
-        }
-        int mid = (l + r) >> 1;
-        int res = bisect_right(u << 1, l, mid, ql, qr, cur, check);
-        if (res != n) return res;
-        return bisect_right(u << 1 | 1, mid + 1, r, ql, qr, cur, check);
+        bool empty = false;
+        return bisect_right_dfs(u, l, r, ql, qr, cur, empty, check);
     }
     template<class F>
     int bisect_right(int l, F check) {
         l = max(l, 0);
         if (l >= n) return n;
         Node cur = E;
-        return bisect_right(1, 0, n - 1, l, n - 1, cur, check);
+        bool empty = true;
+        return bisect_right_dfs(1, 0, n - 1, l, n - 1, cur, empty, check);
     }
     template<class F>
     int bisect_right(int l, int r, F check) {
         l = max(l, 0), r = min(r, n - 1);
         if (l > r) return min(l, n);
         Node cur = E;
-        int res = bisect_right(1, 0, n - 1, l, r, cur, check);
+        bool empty = true;
+        int res = bisect_right_dfs(1, 0, n - 1, l, r, cur, empty, check);
         return res == n ? r + 1 : res;
     }
     template<class F>
     int bisect_left(int u, int l, int r, int ql, int qr, Node& cur, F check) {
-        if (qr < l || r < ql) return -1;
-        if (ql <= l && r <= qr) {
-            Node nxt = merge(tr[u], cur);
-            if (check(nxt)) {
-                cur = nxt;
-                return -1;
-            }
-            if (l == r) return l;
-        }
-        int mid = (l + r) >> 1;
-        int res = bisect_left(u << 1 | 1, mid + 1, r, ql, qr, cur, check);
-        if (res != -1) return res;
-        return bisect_left(u << 1, l, mid, ql, qr, cur, check);
+        bool empty = false;
+        return bisect_left_dfs(u, l, r, ql, qr, cur, empty, check);
     }
     template<class F>
     int bisect_left(int r, F check) {
         r = min(r, n - 1);
         if (r < 0) return -1;
         Node cur = E;
-        return bisect_left(1, 0, n - 1, 0, r, cur, check);
+        bool empty = true;
+        return bisect_left_dfs(1, 0, n - 1, 0, r, cur, empty, check);
     }
     template<class F>
     int bisect_left(int l, int r, F check) {
         l = max(l, 0), r = min(r, n - 1);
         if (l > r) return r;
         Node cur = E;
-        int res = bisect_left(1, 0, n - 1, l, r, cur, check);
+        bool empty = true;
+        int res = bisect_left_dfs(1, 0, n - 1, l, r, cur, empty, check);
         return res == -1 ? l - 1 : res;
+    }
+private:
+    void collect(int u, int l, int r, vector<T>& a) {
+        if (l == r) {
+            a[l] = tr[u].sum;
+            return;
+        }
+        int mid = (l + r) >> 1;
+        collect(u << 1, l, mid, a);
+        collect(u << 1 | 1, mid + 1, r, a);
+    }
+    template<class F>
+    int find_first_dfs(int u, int l, int r, int ql, int qr, F& check) {
+        if (qr < l || r < ql) return n;
+        if (ql <= l && r <= qr && !check(tr[u])) return n;
+        if (l == r) return l;
+        int mid = (l + r) >> 1;
+        int res = find_first_dfs(u << 1, l, mid, ql, qr, check);
+        if (res != n) return res;
+        return find_first_dfs(u << 1 | 1, mid + 1, r, ql, qr, check);
+    }
+    template<class F>
+    int find_last_dfs(int u, int l, int r, int ql, int qr, F& check) {
+        if (qr < l || r < ql) return -1;
+        if (ql <= l && r <= qr && !check(tr[u])) return -1;
+        if (l == r) return l;
+        int mid = (l + r) >> 1;
+        int res = find_last_dfs(u << 1 | 1, mid + 1, r, ql, qr, check);
+        if (res != -1) return res;
+        return find_last_dfs(u << 1, l, mid, ql, qr, check);
+    }
+    template<class F>
+    int bisect_right_dfs(int u, int l, int r, int ql, int qr, Node& cur, bool& empty, F& check) {
+        if (qr < l || r < ql) return n;
+        if (ql <= l && r <= qr) {
+            Node nxt = empty ? tr[u] : merge(cur, tr[u]);
+            if (check(nxt)) {
+                cur = nxt;
+                empty = false;
+                return n;
+            }
+            if (l == r) return l;
+        }
+        int mid = (l + r) >> 1;
+        int res = bisect_right_dfs(u << 1, l, mid, ql, qr, cur, empty, check);
+        if (res != n) return res;
+        return bisect_right_dfs(u << 1 | 1, mid + 1, r, ql, qr, cur, empty, check);
+    }
+    template<class F>
+    int bisect_left_dfs(int u, int l, int r, int ql, int qr, Node& cur, bool& empty, F& check) {
+        if (qr < l || r < ql) return -1;
+        if (ql <= l && r <= qr) {
+            Node nxt = empty ? tr[u] : merge(tr[u], cur);
+            if (check(nxt)) {
+                cur = nxt;
+                empty = false;
+                return -1;
+            }
+            if (l == r) return l;
+        }
+        int mid = (l + r) >> 1;
+        int res = bisect_left_dfs(u << 1 | 1, mid + 1, r, ql, qr, cur, empty, check);
+        if (res != -1) return res;
+        return bisect_left_dfs(u << 1, l, mid, ql, qr, cur, empty, check);
     }
 };

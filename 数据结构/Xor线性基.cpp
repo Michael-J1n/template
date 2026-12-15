@@ -9,7 +9,8 @@ using namespace std;
  * rank()：返回线性基的维度 (rank)； 若 rank = k 则不同子集 XOR 数量为 2^k
  * max_xor(x)：x 与线性空间中的某个值异或所得的最大值
  * merge(other)：将另一个线性基合并进来
- * 前置条件：输入按非负整数/无符号位模式解释，B 必须落在类型的合法位编号内
+ * 前置条件：insert/can 按非负整数或无符号位模式解释，B 必须落在类型的合法位编号内。
+ * max_xor 按 int 大小比较。
  */
 struct LinearBasis {
     static constexpr int B = 31;
@@ -18,8 +19,8 @@ struct LinearBasis {
         memset(p, 0, sizeof(p));
     }
     bool insert(int x) {
-        for (int i = B; ~i; --i) {
-            if (!(x >> i & 1)) continue;
+        while (x) {
+            int i = __lg(static_cast<unsigned>(x));
             if (!p[i]) {
                 p[i] = x;
                 return true;
@@ -33,8 +34,8 @@ struct LinearBasis {
         for (auto& x : a) insert(x);
     }
     bool can(int x) {
-        for (int i = B; ~i; --i) {
-            if (!(x >> i & 1)) continue;
+        while (x) {
+            int i = __lg(static_cast<unsigned>(x));
             if (!p[i]) return false;
             x ^= p[i];
         }

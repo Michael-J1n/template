@@ -41,20 +41,38 @@ struct LazySegTree {
     vector<Node> tr;
     LazySegTree() {}
     LazySegTree(int _n) : n(_n) {
-        tr.assign(n * 4 + 5, Z);
-        tag.assign(n * 4 + 5, tag_e);
+        tr.assign(2 * bit_ceil(size_t(n)), Z);
+        tag.assign(2 * bit_ceil(size_t(n)), tag_e);
     }
     LazySegTree(const vector<T>& a) : n(a.size()) {
-        tr.assign(n * 4 + 5, E);
-        tag.assign(n * 4 + 5, tag_e);
+        tr.assign(2 * bit_ceil(size_t(n)), E);
+        tag.assign(2 * bit_ceil(size_t(n)), tag_e);
         build(1, 0, n - 1, a);
     }
     void pushup(int u) { tr[u] = merge(tr[u << 1], tr[u << 1 | 1]); }
+    void push_add(int u, int l, int r, T v) {
+        if constexpr (is_integral_v<T> && is_signed_v<T> && requires { tr[u].sum; }) {
+            using P = common_type_t<T, int>;
+            int len = r - l + 1;
+            P product;
+            if (__builtin_mul_overflow(P(v), P(len), &product)) {
+                // 合并后的标记乘长度可能超界，按可表示的增量下传。
+                P hi = numeric_limits<P>::max();
+                T step = (v > 0 ? hi : -hi) / len;
+                do {
+                    apply(u, l, r, step);
+                    v -= step;
+                } while (v > 0 ? v > step : v < step);
+            }
+        }
+        apply(u, l, r, v);
+        if (l == r) tag[u] = tag_e;
+    }
     void pushdown(int u, int l, int r) {
         int mid = (l + r) >> 1;
         if (tag[u]) {
-            apply(u << 1, l, mid, tag[u]);
-            apply(u << 1 | 1, mid + 1, r, tag[u]);
+            push_add(u << 1, l, mid, tag[u]);
+            push_add(u << 1 | 1, mid + 1, r, tag[u]);
             tag[u] = tag_e;
         }
     }
@@ -66,7 +84,11 @@ struct LazySegTree {
         pushup(u);
     }
     void modify(int u, int l, int r, int ql, int qr, T v) {
-        if (ql <= l && r <= qr) return apply(u, l, r, v);
+        if (ql <= l && r <= qr) {
+            apply(u, l, r, v);
+            if (l == r) tag[u] = tag_e;
+            return;
+        }
         pushdown(u, l, r);
         int mid = (l + r) >> 1;
         if (ql <= mid) modify(u << 1, l, mid, ql, qr, v);

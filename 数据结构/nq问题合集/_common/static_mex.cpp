@@ -1,76 +1,85 @@
-#include <bits/stdc++.h>
-using namespace std;
+#ifndef NQ_STATIC_MEX_CPP
+#define NQ_STATIC_MEX_CPP
 
-/*
-StaticMex：静态区间 mex，0-based，闭区间 [l,r]。
+#include <algorithm>
+#include <vector>
+#include "numeric.hpp"
 
-mex(l,r) <= r-l+1 <= n，所以只关心值域 [0,n]。
-root[i] 表示前缀 [0,i-1] 内每个值最后出现位置的持久化线段树。
-查询 [l,r] 时，在 root[r+1] 中找最小 x，使 last[x] < l+1。
-
-复杂度：build O(nlogn)，query O(logn)。
-*/
-
+// A mex never exceeds the mex of the full array. Store only last positions
+// for values below that bound in persistent prefix versions.
 struct StaticMex {
     using ll = long long;
-    struct Node {
-        int lc, rc, mn;
-    };
-    int n, tot;
-    vector<int> root;
-    vector<Node> tr;
+    StaticMex() = default;
+    StaticMex(const std::vector<ll>& a) { init(a); }
 
-    StaticMex() {}
-    StaticMex(const vector<ll>& a) {
-        init(a);
-    }
-    int clone(int u) {
-        tr.push_back(tr[u]);
-        return ++tot;
-    }
-    int update(int u, int l, int r, int p, int v) {
-        int x = clone(u);
-        if (l == r) {
-            tr[x].mn = v;
-            return x;
+    void init(const std::vector<ll>& a) {
+        n = nq::index_size(a.size());
+        limit = 0;
+        if (std::find(a.begin(), a.end(), 0LL) == a.end()) {
+            std::vector<int>().swap(roots);
+            std::vector<Node>().swap(nodes);
+            return;
         }
-        int mid = (l + r) >> 1;
-        if (p <= mid) tr[x].lc = update(tr[u].lc, l, mid, p, v);
-        else tr[x].rc = update(tr[u].rc, mid + 1, r, p, v);
-        tr[x].mn = min(tr[tr[x].lc].mn, tr[tr[x].rc].mn);
-        return x;
-    }
-    int first_less(int u, int l, int r, int v) const {
-        while (l < r) {
-            int mid = (l + r) >> 1;
-            int lc = tr[u].lc;
-            if (tr[lc].mn < v) {
-                u = lc;
-                r = mid;
-            } else {
-                u = tr[u].rc;
-                l = mid + 1;
+        std::vector<unsigned char> present(size_t(n) + 1);
+        for (ll x : a) if (x >= 0 && x <= n) present[size_t(x)] = 1;
+        while (present[limit]) ++limit;
+        roots.assign(size_t(n) + 1, 0);
+        nodes.clear();
+        size_t updates = 0;
+        for (ll x : a) updates += x >= 0 && x < limit;
+        int levels = limit > 1 ? 1 + (32 - __builtin_clz(unsigned(limit - 1))) : 1;
+        size_t capacity = updates * size_t(levels) + 1;
+        nodes.reserve(std::min(capacity, size_t(std::numeric_limits<int>::max())));
+        nodes.push_back({});
+        for (int i = 0; i < n; ++i) {
+            roots[i + 1] = roots[i];
+            if (a[i] >= 0 && a[i] < limit) {
+                roots[i + 1] = update(roots[i], 0, limit, int(a[i]), i + 1);
             }
         }
-        return l;
     }
-    void init(const vector<ll>& a) {
-        n = a.size();
-        tot = 0;
-        root.assign(n + 1, 0);
-        tr.clear();
-        int lg = n <= 1 ? 1 : 32 - __builtin_clz(n);
-        tr.reserve((long long)(n + 1) * (lg + 1) + 5);
-        tr.push_back({0, 0, 0});
-        root[0] = 0;
-        for (int i = 0; i < n; ++i) {
-            root[i + 1] = root[i];
-            if (0 <= a[i] && a[i] <= n) root[i + 1] = update(root[i], 0, n, (int)a[i], i + 1);
-        }
-    }
+
     int mex(int l, int r) const {
-        l = max(l, 0), r = min(r, n - 1);
-        if (l > r) return 0;
-        return first_less(root[r + 1], 0, n, l + 1);
+        l = std::max(l, 0);
+        r = std::min(r, n - 1);
+        if (l > r || !limit) return 0;
+        int lo = 0, hi = limit, root = roots[r + 1];
+        if (nodes[root].min_last > l) return limit;
+        while (hi - lo > 1) {
+            int mid = lo + (hi - lo) / 2;
+            int left = nodes[root].left;
+            if (nodes[left].min_last <= l) {
+                root = left;
+                hi = mid;
+            } else {
+                root = nodes[root].right;
+                lo = mid;
+            }
+        }
+        return lo;
+    }
+
+private:
+    struct Node { int left = 0, right = 0, min_last = 0; };
+    int n = 0, limit = 0;
+    std::vector<int> roots;
+    std::vector<Node> nodes;
+
+    int update(int old, int l, int r, int value, int pos) {
+        int u = nq::index_size(nodes.size());
+        Node node = nodes[old];
+        nodes.push_back(node);
+        if (r - l == 1) {
+            nodes[u].min_last = pos;
+            return u;
+        }
+        int mid = l + (r - l) / 2;
+        if (value < mid) node.left = update(node.left, l, mid, value, pos);
+        else node.right = update(node.right, mid, r, value, pos);
+        node.min_last = std::min(nodes[node.left].min_last, nodes[node.right].min_last);
+        nodes[u] = node;
+        return u;
     }
 };
+
+#endif

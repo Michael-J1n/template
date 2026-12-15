@@ -12,13 +12,13 @@ using namespace std;
  * mx：最大连通块大小
  * 
  * 复杂度：
- * 初始化 O(n)，查询均摊 O(1)
+ * 初始化 O(n)，查询和合并均摊 O(alpha(n))
  */
 struct UFS {
 	int n, cc;
     int mx;
 	vector<int> pa, sz;
-	UFS(int _n) : n(_n), cc(_n), mx(1) {
+	UFS(int _n) : n(_n), cc(_n), mx(_n != 0) {
 		pa.resize(n), sz.resize(n);
 		for (int i = 0; i < n; ++i) pa[i] = i, sz[i] = 1;
 	}

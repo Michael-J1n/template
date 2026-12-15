@@ -8,7 +8,7 @@ using namespace std;
  * 数组下标 0-based，查询区间为闭区间 [l, r]，第 k 小的 k 从 1 开始。
  *
  * 功能：
- * DynamicWaveletMatrix<T> wm(a, vs): 使用数组 a，查询中可能会出现的值 vs 初始化
+ * DynamicWaveletMatrix<T> wm(a, vs): 使用数组 a 和后续 set 可能出现的值 vs 初始化
  * set(p, x)：令 a[p] = x
  * lt_cnt(l, r, x)：返回 [l, r] 中严格 <x 的元素个数
  * le_cnt(l, r, x)：返回 [l, r] 中 <=x 的元素个数
@@ -24,7 +24,7 @@ using namespace std;
  * 所有未来 set 出现的值必须预先加入 candidates 参与离散化。
  *
  * 复杂度：
- * 建树期望 O(n log n log m)，空间 O(n log m)
+ * 离散化 O((n+c) log(n+c))，建矩阵 O(n log(m+1))，空间 O(n log(m+1) + m)。
  * set / 所有查询期望 O(log n log m)
  * m 为离散化后的不同值个数。
  *
@@ -39,8 +39,8 @@ struct DynamicWaveletMatrix {
         struct Node {
             int ls, rs;
             int sz, sum;
-            int bit;
-            unsigned pri;
+            int bit : 2;
+            unsigned pri : 30;
         };
         int root;
         unsigned seed;
@@ -87,17 +87,32 @@ struct DynamicWaveletMatrix {
         void build(const vector<int>& a) {
             root = 0;
             tr.assign(a.size() + 1, Node());
-            int n = a.size();
+            int n = a.size(), top = 0;
             for (int i = 0; i < n; ++i) {
                 int u = i + 1;
-                tr[u].ls = tr[u].rs = 0;
-                tr[u].sz = 1;
                 tr[u].sum = tr[u].bit = a[i];
                 tr[u].pri = rng();
-                root = merge(root, u);
+                // The right spine stores its parent in sz until it is finalized.
+                while (top && tr[top].pri <= tr[u].pri) {
+                    int parent = tr[top].sz;
+                    pushup(top);
+                    tr[u].ls = top;
+                    top = parent;
+                }
+                if (top) tr[top].rs = u;
+                tr[u].sz = top;
+                top = u;
+            }
+            while (top) {
+                int parent = tr[top].sz;
+                pushup(top);
+                root = top;
+                top = parent;
             }
         }
         int prefix_sum(int k) const {
+            if (!k) return 0;
+            if (k == size(root)) return sum(root);
             int u = root, res = 0;
             while (u) {
                 int left = size(tr[u].ls);
@@ -114,22 +129,53 @@ struct DynamicWaveletMatrix {
         }
         int rank0(int k) const { return k - prefix_sum(k); }
         int erase(int p) {
-            int a, b, c, d;
-            split(root, p, a, b);
-            split(b, 1, c, d);
-            root = merge(a, d);
-            tr[c].ls = tr[c].rs = 0;
-            tr[c].sz = 1;
-            tr[c].sum = tr[c].bit;
-            return c;
+            int u;
+            root = erase_at(root, p, u);
+            tr[u].ls = tr[u].rs = 0;
+            tr[u].sz = 1;
+            tr[u].sum = tr[u].bit;
+            return u;
         }
         void insert(int p, int u, int bit) {
-            int a, b;
             tr[u].ls = tr[u].rs = 0;
             tr[u].sz = 1;
             tr[u].sum = tr[u].bit = bit;
-            split(root, p, a, b);
-            root = merge(merge(a, u), b);
+            root = insert_at(root, p, u);
+        }
+
+    private:
+        friend struct DynamicWaveletMatrix;
+
+        int erase_at(int u, int p, int& removed) {
+            int left = size(tr[u].ls);
+            if (p == left) {
+                removed = u;
+                return merge(tr[u].ls, tr[u].rs);
+            }
+            if (p < left) tr[u].ls = erase_at(tr[u].ls, p, removed);
+            else tr[u].rs = erase_at(tr[u].rs, p - left - 1, removed);
+            pushup(u);
+            return u;
+        }
+        int insert_at(int u, int p, int node) {
+            if (!u) return node;
+            if (tr[node].pri > tr[u].pri) {
+                split(u, p, tr[node].ls, tr[node].rs);
+                pushup(node);
+                return node;
+            }
+            int left = size(tr[u].ls);
+            if (p <= left) tr[u].ls = insert_at(tr[u].ls, p, node);
+            else tr[u].rs = insert_at(tr[u].rs, p - left - 1, node);
+            pushup(u);
+            return u;
+        }
+        void set_bit(int u, int p, int bit) {
+            int left = size(tr[u].ls);
+            if (p < left) set_bit(tr[u].ls, p, bit);
+            else if (p > left) set_bit(tr[u].rs, p - left - 1, bit);
+            else tr[u].bit = bit;
+            pushup(u);
         }
     };
     int n, m, LOG;
@@ -148,11 +194,13 @@ struct DynamicWaveletMatrix {
         sort(vals.begin(), vals.end());
         vals.erase(unique(vals.begin(), vals.end()), vals.end());
         m = vals.size();
-        LOG = 1;
+        if (vals.size() < vals.capacity() / 2) vals.shrink_to_fit();
+        find_contiguous();
+        LOG = 0;
         while ((1LL << LOG) < m) ++LOG;
         a.resize(n);
         for (int i = 0; i < n; ++i)
-            a[i] = std::lower_bound(vals.begin(), vals.end(), src[i]) - vals.begin();
+            a[i] = id_bound<false>(src[i]);
         mid.assign(LOG, 0);
         bit.assign(LOG, DynamicBitVector());
         vector<int> cur = a, nxt(n);
@@ -183,23 +231,17 @@ struct DynamicWaveletMatrix {
     int count_id_less(int l, int r, int x) const {
         if (x <= 0) return 0;
         if (x >= m) return r - l + 1;
-        int res = 0;
-        for (int d = 0; d < LOG; ++d) {
-            int zl = bit[d].rank0(l), zr = bit[d].rank0(r + 1);
-            if ((x >> (LOG - 1 - d)) & 1) res += zr - zl, l = mid[d] + l - zl, r = mid[d] + r - zr;
-            else l = zl, r = zr - 1;
-        }
-        return res;
+        return count_less_from(0, l, r + 1, x);
     }
     int lt_cnt(int l, int r, T x) const {
-        return count_id_less(l, r, std::lower_bound(vals.begin(), vals.end(), x) - vals.begin());
+        return count_id_less(l, r, id_bound<false>(x));
     }
     int le_cnt(int l, int r, T x) const {
-        return count_id_less(l, r, std::upper_bound(vals.begin(), vals.end(), x) - vals.begin());
+        return count_id_less(l, r, id_bound<true>(x));
     }
     int cnt_range(int l, int r, T x, T y) const {
         if (y < x) return 0;
-        return le_cnt(l, r, y) - lt_cnt(l, r, x);
+        return count_id_range(l, r + 1, id_bound<false>(x), id_bound<true>(y));
     }
     int rank(int l, int r, T x) const { return lt_cnt(l, r, x) + 1; }
     T pre_val(int l, int r, T x) const {
@@ -220,7 +262,7 @@ struct DynamicWaveletMatrix {
     T nxt_val(int l, int r, T x) const { return upper_bound(l, r, x); }
     void set(int p, T x) {
         int old_id = a[p];
-        int new_id = std::lower_bound(vals.begin(), vals.end(), x) - vals.begin();
+        int new_id = id_bound<false>(x);
         if (old_id == new_id) return;
         int old_pos = p, new_pos = p;
         for (int d = 0; d < LOG; ++d) {
@@ -229,6 +271,15 @@ struct DynamicWaveletMatrix {
             int new_bit = (new_id >> b) & 1;
             int old_z = bit[d].rank0(old_pos);
             int old_next = old_bit ? mid[d] + old_pos - old_z : old_z;
+            if (old_pos == new_pos) {
+                if (old_bit != new_bit) {
+                    bit[d].set_bit(bit[d].root, old_pos, new_bit);
+                    mid[d] += old_bit - new_bit;
+                }
+                new_pos = new_bit ? mid[d] + new_pos - old_z : old_z;
+                old_pos = old_next;
+                continue;
+            }
             int u = bit[d].erase(old_pos);
             if (!old_bit) --mid[d];
             bit[d].insert(new_pos, u, new_bit);
@@ -239,5 +290,52 @@ struct DynamicWaveletMatrix {
             new_pos = new_next;
         }
         a[p] = new_id;
+    }
+
+private:
+    bool contiguous = false;
+
+    void find_contiguous() {
+        if constexpr (is_integral_v<T> && sizeof(T) <= sizeof(unsigned long long)) {
+            using U = unsigned long long;
+            contiguous = !vals.empty() && U(vals.back()) - U(vals.front()) == vals.size() - 1;
+        }
+    }
+    template<bool Inclusive>
+    int id_bound(T x) const {
+        if (vals.empty() || x < vals.front()) return 0;
+        if (x > vals.back()) return m;
+        if constexpr (is_integral_v<T> && sizeof(T) <= sizeof(unsigned long long)) {
+            using U = unsigned long long;
+            if (contiguous) return int(U(x) - U(vals.front())) + Inclusive;
+        }
+        if constexpr (Inclusive) return std::upper_bound(vals.begin(), vals.end(), x) - vals.begin();
+        else return std::lower_bound(vals.begin(), vals.end(), x) - vals.begin();
+    }
+    int count_less_from(int d, int l, int r, int id) const {
+        int res = 0;
+        for (; d < LOG && l < r; ++d) {
+            int zl = bit[d].rank0(l), zr = bit[d].rank0(r);
+            if ((id >> (LOG - 1 - d)) & 1) {
+                res += zr - zl;
+                l = mid[d] + l - zl; r = mid[d] + r - zr;
+            } else l = zl, r = zr;
+        }
+        return res;
+    }
+    int count_id_range(int l, int r, int lo, int hi) const {
+        if (lo >= hi) return 0;
+        if (!lo) return count_id_less(l, r - 1, hi);
+        if (hi == m) return r - l - count_id_less(l, r - 1, lo);
+        int split = LOG - int(bit_width(unsigned(lo ^ hi)));
+        for (int d = 0; d < split && l < r; ++d) {
+            int zl = bit[d].rank0(l), zr = bit[d].rank0(r);
+            if ((lo >> (LOG - 1 - d)) & 1) l = mid[d] + l - zl, r = mid[d] + r - zr;
+            else l = zl, r = zr;
+        }
+        if (l == r) return 0;
+        int zl = bit[split].rank0(l), zr = bit[split].rank0(r);
+        return zr - zl - count_less_from(split + 1, zl, zr, lo) +
+               count_less_from(split + 1, mid[split] + l - zl, mid[split] + r - zr, hi);
     }
 };

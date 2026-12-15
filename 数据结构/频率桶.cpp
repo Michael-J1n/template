@@ -58,35 +58,46 @@ struct FreqTable {
     bool contains(const T& x) const { return count(x) != 0; }
     void add(const T& x) {
         auto [it, inserted] = cnt.try_emplace(x, 0);
-        int &c = it->second, old = c, l = 0;
-        if (old) {
-            l = f[old].pre;
-            if (--f[old].cnt == 0) cut(old), --diff;
-            else l=old;
-        } else ++kind;
+        int& c = it->second;
+        if (!c) ++kind;
+        shift_bucket(c, c + 1);
         ++c, ++tot;
-        if (++f[c].cnt == 1) link(l, c), ++diff;
     }
     bool del(const T& x) {
         auto it = cnt.find(x);
         if (it == cnt.end() || it->second == 0) return false;
-        int &c = it->second, old = c, l = f[old].pre;
-        if (--f[old].cnt == 0) cut(old), --diff;
+        int& c = it->second;
+        shift_bucket(c, c - 1);
         --c, --tot;
-        if (c == 0) {
+        if (!c) {
             --kind;
             if constexpr (erase_zero) cnt.erase(it);
-        } else if (++f[c].cnt == 1) link(l, c), ++diff;
+        }
         return true;
     }
     int erase(const T& x) {
         auto it = cnt.find(x);
         if (it == cnt.end() || it->second == 0) return 0;
         int old = it->second;
-        if (--f[old].cnt == 0) cut(old), --diff;
+        shift_bucket(old, 0);
         tot -= old, --kind;
         if constexpr (erase_zero) cnt.erase(it);
         else it->second = 0;
         return old;
+    }
+private:
+    void shift_bucket(int old, int next) {
+        bool remove = old && --f[old].cnt == 0;
+        bool insert = next && ++f[next].cnt == 1;
+        if (remove && insert) {
+            int l = f[old].pre, r = f[old].nxt;
+            f[l].nxt = f[r].pre = next;
+            f[next].pre = l, f[next].nxt = r;
+        } else if (remove) {
+            cut(old), --diff;
+        } else if (insert) {
+            link(old < next ? old : f[old].pre, next);
+            ++diff;
+        }
     }
 };

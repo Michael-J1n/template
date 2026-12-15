@@ -11,16 +11,17 @@ using namespace std;
  * 3. search(word) 判断单词是否存在，O(L)
  * 4. starts_with(prefix) 判断前缀是否存在，O(L)
  * 5. query(prefix) 统计拥有此前缀的单词数量，O(L)
- * 6. kth(k) 返回字典序第 k 小 (1-based index) 单词，O(L)
+ * 6. kth(k) 返回字典序第 k 小 (1-based index) 单词，O(SIGMA * L)
  * 7. get_prefix_node(prefix) 返回前缀 prefix 对应的节点编号，不存在返回 -1，O(L)
- * 8. get_all_words() 获取当前树中所有单词，O(∑L)
+ * 8. get_all_words() 获取当前树中所有单词，计入访问子槽和复制输出的开销
  * 9. dfs_chain() 沿链做字典树 DFS，O(L)
- * 10. dfs_all() 遍历整颗字典树 DFS，O(∑L)
+ * 10. dfs_all() 遍历整棵字典树 DFS，O(SIGMA * 节点数)
  * 11. clear(), empty(), size() 与 multiset 语义一样
  *
  * Trie 等价于 BasicTrie<26, 'a'>；其他连续字符集可使用 BasicTrie<SIGMA, BASE>。
  * 前置条件：字符均位于 [BASE, BASE+SIGMA)；erase 只删除存在的单词；kth 时 1<=k<=size()
- * 编译要求：dfs_chain / dfs_all 使用显式对象参数 lambda，需要 C++23
+ * dfs_chain / dfs_all 使用递归 lambda，通过第一个参数传入自身。
+ * 删除后回收空前缀。节点池空间为 O(SIGMA * 同时存在的前缀数峰值)。
  */
 template<int SIGMA = 26, char BASE = 'a'>
 struct BasicTrie {
@@ -48,12 +49,11 @@ struct BasicTrie {
         return t.size() - 1;
     }
     void recycle_subtree(int root) {
-        vector<int> stk{root};
-        while (!stk.empty()) {
-            int u = stk.back();
-            stk.pop_back();
-            for (int v : t[u].ch) if (v != -1) stk.emplace_back(v);
-            free_nodes.emplace_back(u);
+        size_t first = free_nodes.size();
+        free_nodes.push_back(root);
+        for (; first < free_nodes.size(); ++first) {
+            int u = free_nodes[first];
+            for (int v : t[u].ch) if (v != -1) free_nodes.push_back(v);
         }
     }
     void insert(const string& word) {
@@ -70,22 +70,24 @@ struct BasicTrie {
     bool erase(const string& word) {
         // if (!search(word)) return false;  // 若不保证存在，将此行解除注释
         int u = 0;
-        vector<int> path{0}, edge;
-        --t[u].cnt;
-        for (auto& c : word) {
-            int id = c - BASE;
-            u = t[u].ch[id];
-            --t[u].cnt;
-            edge.emplace_back(id);
-            path.emplace_back(u);
+        --t[0].cnt;
+        for (size_t i = 0; i < word.size(); ++i) {
+            int id = word[i] - BASE, v = t[u].ch[id];
+            if (--t[v].cnt == 0) {
+                // 这个前缀只剩本次删除的单词，沿原词回收后缀。
+                t[u].ch[id] = -1;
+                for (++i; i < word.size(); ++i) {
+                    free_nodes.push_back(v);
+                    v = t[v].ch[word[i] - BASE];
+                    t[v].cnt = 0;
+                }
+                --t[v].word_cnt;
+                free_nodes.push_back(v);
+                return true;
+            }
+            u = v;
         }
         --t[u].word_cnt;
-        for (int i = 1; i < path.size(); ++i) {
-            if (t[path[i]].cnt) continue;
-            t[path[i - 1]].ch[edge[i - 1]] = -1;
-            recycle_subtree(path[i]);
-            break;
-        }
         return true;
     }
     bool search(const string& word) {
@@ -128,17 +130,10 @@ struct BasicTrie {
     }
     vector<string> get_all_words() {
         vector<string> res;
-        string cur;
-        auto dfs = [&](auto&& dfs, int u) -> void {
-            for (int i = 0; i < t[u].word_cnt; ++i) res.emplace_back(cur);
-            for (int i = 0; i < SIGMA; ++i) {
-                int v = t[u].ch[i];
-                if (v == -1 || !t[v].cnt) continue;
-                cur += char(BASE + i);
-                dfs(dfs, v);
-                cur.pop_back();
-            }
-        }; dfs(dfs, 0);
+        res.reserve(t[0].cnt);
+        visit_nodes([&](int u, const string& path) {
+            for (int i = 0; i < t[u].word_cnt; ++i) res.emplace_back(path);
+        });
         return res;
     }
     // 沿着指定字符串 s 对应的 Trie 链向下走
@@ -188,4 +183,29 @@ struct BasicTrie {
     }
     bool empty() const { return !t[0].cnt; }
     int size() const { return t[0].cnt; }
+
+private:
+    template<class F>
+    void visit_nodes(F&& visit) {
+        vector<pair<int, int>> stk{{0, 0}};
+        string path;
+        visit(0, path);
+        while (!stk.empty()) {
+            auto& [u, i] = stk.back();
+            while (i < SIGMA) {
+                int v = t[u].ch[i];
+                if (v != -1 && t[v].cnt) break;
+                ++i;
+            }
+            if (i == SIGMA) {
+                stk.pop_back();
+                if (!stk.empty()) path.pop_back();
+                continue;
+            }
+            int c = i++, v = t[u].ch[c];
+            path += char(BASE + c);
+            visit(v, path);
+            stk.emplace_back(v, 0);
+        }
+    }
 }; using Trie = BasicTrie<>;

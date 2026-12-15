@@ -28,7 +28,7 @@ struct FreqTable {
     int mx, mn, diff, tot, kind;
     FreqTable(int n) {
         cnt.max_load_factor(0.7);
-        cnt.reserve(n * 2 + 1);
+        cnt.reserve(n);
         ccnt.resize(n + 2);
         mx = mn = diff = tot = kind = 0;
     }

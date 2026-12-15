@@ -55,7 +55,13 @@ struct DynamicSegTree {
     DynamicSegTree(T _L, T _R) { init(_L, _R); }
     void init(T _L, T _R) {
         L = _L, R = _R;
-        tr.clear(); tr.reserve(1 << 20); tr.push_back(E);
+        size_t capacity = 1 << 20;
+        if constexpr (is_integral_v<T>) {
+            using U = make_unsigned_t<common_type_t<T, int>>;
+            U span = U(R) - U(L);
+            if (span < capacity / 2) capacity = 2 * (size_t(span) + 1);
+        }
+        tr.clear(); tr.reserve(capacity); tr.push_back(E);
         rt = new_node(L, R);
     }
     int new_node(T l, T r) {

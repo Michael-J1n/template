@@ -85,23 +85,12 @@ struct Treap {
         if (t[u].v == x) {
             if (t[u].cnt > 1) {
                 --t[u].cnt;
-                pull(u);
+                --t[u].sz;
                 return;
             }
-            if (!t[u].l || !t[u].r) {
-                int old = u;
-                u = t[u].l ? t[u].l : t[u].r;
-                recycle(old);
-                return;
-            }
-            if (t[t[u].l].pri < t[t[u].r].pri) {
-                u = rot_r(u);
-                _erase_one(t[u].r, x);
-            } else {
-                u = rot_l(u);
-                _erase_one(t[u].l, x);
-            }
-            pull(u);
+            int old = u;
+            u = merge(t[u].l, t[u].r);
+            recycle(old);
             return;
         }
         if (x < t[u].v) _erase_one(t[u].l, x);
@@ -126,7 +115,9 @@ struct Treap {
         return t[u].sz;
     }
     void build_sorted(const vector<T>& a) {
-        t.clear(); t.reserve(a.size() + 1); t.push_back({});
+        size_t distinct = !a.empty();
+        for (size_t i = 1; i < a.size(); ++i) distinct += a[i - 1] != a[i];
+        t.clear(); t.reserve(distinct + 1); t.push_back({});
         rt = 0, bin = 0;
         int top = 0;
         for (int i = 0; i < a.size();) {
@@ -138,6 +129,7 @@ struct Treap {
             while (top && t[top].pri > t[u].pri) {
                 last = top;
                 top = t[top].sz;
+                pull(last);
             }
             t[u].l = last;
             if (top) t[top].r = u;
@@ -145,10 +137,11 @@ struct Treap {
             top = u;
             i = j;
         }
-        if (!top) return;
-        rt = top;
-        while (t[rt].sz) rt = t[rt].sz;
-        calc_sz(rt);
+        while (top) {
+            rt = top;
+            top = t[rt].sz;
+            pull(rt);
+        }
     }
     void insert(T x) { rt = _insert(rt, x); }
     void erase_one(T x) { _erase_one(rt, x); }
@@ -291,11 +284,11 @@ struct SegTreap {
     vector<Treap<T>> tr;
     SegTreap() {}
     SegTreap(int _n) : n(_n), a(n, T()) {
-        tr.resize(n * 4 + 5);
+        tr.resize(2 * bit_ceil(size_t(n)));
         build(1, 0, n - 1);
     }
     SegTreap(const vector<T>& _a) : n(_a.size()), a(_a) {
-        tr.resize(n * 4 + 5);
+        tr.resize(2 * bit_ceil(size_t(n)));
         build(1, 0, n - 1);
     }
     vector<T> build(int u, int l, int r) {
@@ -304,7 +297,7 @@ struct SegTreap {
             tr[u].build_sorted(res);
             return res;
         }
-        int mid = l + r >> 1;
+        int mid = midpoint(l, r);
         vector<T> x = build(u << 1, l, mid), y = build(u << 1 | 1, mid + 1, r);
         vector<T> res;
         res.reserve(x.size() + y.size());
@@ -313,10 +306,11 @@ struct SegTreap {
         return res;
     }
     void set(int u, int l, int r, int p, T old, T x) {
-        tr[u].erase_one(old);
-        tr[u].insert(x);
-        if (l == r) return;
-        int mid = l + r >> 1;
+        auto& node = tr[u];
+        if (l == r) { node.t[node.rt].v = x; return; }
+        node.erase_one(old);
+        node.insert(x);
+        int mid = midpoint(l, r);
         if (p <= mid) set(u << 1, l, mid, p, old, x);
         else set(u << 1 | 1, mid + 1, r, p, old, x);
     }
@@ -328,7 +322,7 @@ struct SegTreap {
     }
     int get_node(int u, int l, int r, int p) const {
         if (l == r) return u;
-        int mid = l + r >> 1;
+        int mid = midpoint(l, r);
         if (p <= mid) return get_node(u << 1, l, mid, p);
         return get_node(u << 1 | 1, mid + 1, r, p);
     }
@@ -338,7 +332,7 @@ struct SegTreap {
             ids[m++] = u;
             return;
         }
-        int mid = l + r >> 1;
+        int mid = midpoint(l, r);
         if (ql <= mid) get_nodes(u << 1, l, mid, ql, qr, ids, m);
         if (qr > mid) get_nodes(u << 1 | 1, mid + 1, r, ql, qr, ids, m);
     }
@@ -401,15 +395,47 @@ struct SegTreap {
         array<int, 64> ids;
         int m = 0;
         get_nodes(1, 0, n - 1, l, r, ids, m);
-        int lo = 1, hi = n;
-        while (lo < hi) {
-            int mid = (lo + hi) >> 1;
-            T x = tr[1].kth(mid);
+        if (m == 1) return tr[ids[0]].kth(k);
+        array<int, 64> roots;
+        for (int i = 0; i < m; ++i) roots[i] = tr[ids[i]].rt;
+        T answer = INF;
+        const auto& whole = tr[1];
+        for (int u = whole.rt; u;) {
+            const auto& node = whole.t[u];
+            T x = node.v;
             int cnt = 0;
-            for (int i = 0; i < m; ++i) cnt += tr[ids[i]].le_cnt(x);
-            if (cnt >= k) hi = mid;
-            else lo = mid + 1;
+            for (int i = 0; i < m && cnt < k; ++i) {
+                const auto& tree = tr[ids[i]].t;
+                for (int v = roots[i]; v;) {
+                    const auto& cur = tree[v];
+                    if (x < cur.v) v = cur.l;
+                    else {
+                        cnt += tree[cur.l].sz + cur.cnt;
+                        v = cur.r;
+                    }
+                }
+            }
+            bool left = cnt >= k;
+            if (left) answer = x;
+            // 保留各桶仍可能包含答案的根，丢掉下界左侧时同步扣 k。
+            int size = 0;
+            for (int i = 0; i < m; ++i) {
+                int v = roots[i], id = ids[i];
+                const auto& tree = tr[id].t;
+                if (left) {
+                    while (v && !(tree[v].v < x)) v = tree[v].l;
+                } else {
+                    while (v && !(x < tree[v].v)) {
+                        k -= tree[tree[v].l].sz + tree[v].cnt;
+                        v = tree[v].r;
+                    }
+                }
+                if (v) ids[size] = id, roots[size++] = v;
+            }
+            if (!size) break;
+            m = size;
+            u = left ? node.l : node.r;
         }
-        return tr[1].kth(lo);
+        return answer;
     }
 };

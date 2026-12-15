@@ -37,15 +37,25 @@ struct UFS {
  * O(V log log V)
  */
 vector<int> getSPF(int x) {
-    vector<int> spf(x + 1);
-    for (int i = 0; i <= x; ++i) spf[i] = i;
-    for (int i = 2; i * i <= x; ++i) {
+    vector<int> spf(size_t(x) + 1);
+    iota(spf.begin(), spf.end(), 0);
+    for (int i = 2; i <= x / i; ++i) {
         if (spf[i] != i) continue;
-        for (int j = i * i; j <= x; j += i) {
+        for (long long j = 1LL * i * i; j <= x; j += i) {
             if (spf[j] == j) spf[j] = i;
         }
     }
     return spf;
+}
+
+static bool connect_through_zero(const vector<int>& a, int threshold, UFS& s) {
+    auto zero = find(a.begin(), a.end(), 0);
+    if (zero == a.end()) return false;
+    int z = int(zero - a.begin());
+    for (int i = 0; i < s.n; ++i) {
+        if (!a[i] || a[i] > threshold) s.unite(z, i);
+    }
+    return true;
 }
 
 /**
@@ -59,9 +69,10 @@ vector<int> getSPF(int x) {
 UFS gcdIndexUFS(vector<int>& a) {
     int n = a.size(), mx = 0;
     for (auto& x : a) mx = max(mx, x);
-    vector<int> spf = getSPF(mx);
-    vector<int> first(mx + 1, -1);
     UFS s(n);
+    if (mx <= 1 || connect_through_zero(a, 1, s)) return s;
+    vector<int> spf = getSPF(mx);
+    vector<int> first(size_t(mx) + 1, -1);
     for (int i = 0; i < n; ++i) {
         int x = a[i];
         while (x > 1) {    // 每次取出最小质因子合并
@@ -86,16 +97,17 @@ UFS gcdIndexThresholdUFS(vector<int>& a, int threshold) {
     int n = a.size(), mx = 0;
     for (auto& x : a) mx = max(mx, x);
     UFS s(n);
-    if (threshold >= mx) return s;
-    vector<int> id(mx + 1, -1);
+    if (threshold >= mx || connect_through_zero(a, threshold, s)) return s;
+    vector<int> id(size_t(mx) + 1, -1);
     for (int i = 0; i < n; ++i) {
         if (a[i] <= threshold) continue;
         if (id[a[i]] == -1) id[a[i]] = i;
         else s.unite(i, id[a[i]]);
     }
-    for (int d = threshold + 1; d <= mx; ++d) {  // 枚举大于阈值的 d | a[i], d | a[j]
+    // 只需考虑有至少两个不同倍数的 d。
+    for (int d = threshold + 1; d <= mx / 2; ++d) {  // 枚举大于阈值的 d | a[i], d | a[j]
         int first = -1;
-        for (int x = d; x <= mx; x += d) {
+        for (long long x = d; x <= mx; x += d) {
             if (id[x] == -1) continue;
             if (first == -1) first = id[x];
             else s.unite(first, id[x]);
@@ -107,15 +119,16 @@ UFS gcdIndexThresholdUFS(vector<int>& a, int threshold) {
 /**
  * gcd 值域并查集；按 gcd(x, y) > threshold 连通
  *
- * 点是原值 x；若 gcd(x, y) > threshold，则 x 和 y 连通
+ * 点是正整数原值 1..mx，0 号不参与合并。若 gcd(x, y) > threshold，则 x 和 y 连通。
  *
  * 复杂度：
  * O(V log V)
  */
 UFS gcdValueUFS(int mx, int threshold) {
     UFS s(mx + 1);
-    for (int d = threshold + 1; d <= mx; ++d) {
-        for (int x = d + d; x <= mx; x += d) s.unite(d, x);
+    if (threshold >= mx / 2) return s;
+    for (int d = threshold + 1; d <= mx / 2; ++d) {
+        for (long long x = 2LL * d; x <= mx; x += d) s.unite(d, int(x));
     }
     return s;
 }

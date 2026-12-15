@@ -14,49 +14,58 @@ using namespace std;
  * 本例：查询两个静态集合 |S_x ∩ S_y|，只给大集合建立 bitset。
  * 大-大用 bitset 按位与求交；大-小枚举小集合并查询 bitset；小-小直接双指针求交。
  *
- * 复杂度：预处理 O(N)，大-大查询 O(U / 64)，其余查询 O(sqrt(N))。
+ * 复杂度：各集合预排序 O(Σ |S| log(|S|+1))；扫描集合与查询登记用 O(n + N + q) 时间。
+ * H 为被查询的重集合数，位图初始化另用 O(H ceil(U / 64)) 时间；大-大查询 O(ceil(U / 64))，其余 O(sqrt(N))。
  * 空间复杂度：O(N + U sqrt(N) / 64) 个 64 位整数。
  *
- * 前置条件：集合静态不修改，元素编号在 [0, MXV)，每个集合内部元素无重复。
+ * 前置条件：集合静态不修改，元素编号在 [0, 200005)，每个集合内部元素无重复。U 为出现过的最大元素编号加一。
  */
-const int MXV = 200005;
 vector<int> set_intersection(vector<vector<int>>& a, vector<pair<int, int>>& qs) {
-    int n = a.size(), N = 0;
+    int n = a.size(), U = 0;
+    long long N = 0;
     for (auto& v : a) {
         sort(v.begin(), v.end());
         v.erase(unique(v.begin(), v.end()), v.end());
+        if (!v.empty()) U = max(U, v.back() + 1);
         N += v.size();
     }
-    int B = sqrt(N) + 1;
+    int B = sqrt((long double)N) + 1, words = (U + 63) / 64;
     vector<int> id(n, -1), heavy;
+    for (auto [x, y] : qs) if (x != y) id[x] = id[y] = -2;
     for (int i = 0; i < n; ++i) {
-        if (a[i].size() >= B) id[i] = heavy.size(), heavy.emplace_back(i);
+        if (id[i] == -2 && a[i].size() >= size_t(B)) id[i] = heavy.size(), heavy.emplace_back(i);
     }
-    vector<bitset<MXV>> bs(heavy.size());
-    for (int i = 0; i < heavy.size(); ++i) {
-        for (int x : a[heavy[i]]) bs[i][x] = 1;
+    vector<uint64_t> bits(heavy.size() * words);
+    for (size_t i = 0; i < heavy.size(); ++i) {
+        auto row = bits.data() + i * words;
+        for (int v : a[heavy[i]]) row[v >> 6] |= uint64_t(1) << (v & 63);
     }
     vector<int> res;
+    res.reserve(qs.size());
     for (auto [x, y] : qs) {
-        // 均为重集合，调用比特集求交；O(MXV / w)
-        if (id[x] != -1 && id[y] != -1) {
-            res.emplace_back((bs[id[x]] & bs[id[y]]).count());
+        if (x == y) {
+            res.emplace_back(a[x].size());
             continue;
         }
-        // 重集合(x)+轻集合(y)，暴力枚举轻集+比特集查存在性；O(B) = O(sqrt(N))
-        if (id[x] != -1 || id[y] != -1) {
-            if (id[x] == -1) swap(x, y);
-            int cur = 0;
-            for (int v : a[y]) cur += bs[id[x]][v];
-            res.emplace_back(cur);
-            continue;
-        }
-        // 均为轻集合，由于集合预先排序，暴力双指针求交；O(B) = O(sqrt(N))
-        int i = 0, j = 0, cur = 0;
-        while (i < a[x].size() && j < a[y].size()) {
-            if (a[x][i] == a[y][j]) ++cur, ++i, ++j;
-            else if (a[x][i] < a[y][j]) ++i;
-            else ++j;
+        int cur = 0;
+        if (id[x] >= 0 && id[y] >= 0) {
+            // 均为重集合，调用比特集求交；O(ceil(U / 64))
+            auto A = bits.data() + size_t(id[x]) * words;
+            auto B = bits.data() + size_t(id[y]) * words;
+            for (int i = 0; i < words; ++i) cur += __builtin_popcountll(A[i] & B[i]);
+        } else if (id[x] >= 0 || id[y] >= 0) {
+            // 重集合(x)+轻集合(y)，暴力枚举轻集+比特集查存在性；O(B) = O(sqrt(N))
+            if (id[x] < 0) swap(x, y);
+            auto A = bits.data() + size_t(id[x]) * words;
+            for (int v : a[y]) cur += A[v >> 6] >> (v & 63) & 1;
+        } else {
+            // 均为轻集合，由于集合预先排序，暴力双指针求交；O(B) = O(sqrt(N))
+            auto i = a[x].begin(), j = a[y].begin();
+            while (i != a[x].end() && j != a[y].end()) {
+                if (*i == *j) ++cur, ++i, ++j;
+                else if (*i < *j) ++i;
+                else ++j;
+            }
         }
         res.emplace_back(cur);
     }
@@ -75,26 +84,29 @@ vector<int> set_intersection(vector<vector<int>>& a, vector<pair<int, int>>& qs)
  */
 vector<long long> degree_sqrt(vector<long long> val, vector<vector<int>>& g, int m, vector<tuple<int, int, long long>>& qs) {
     int n = g.size();
-    int B = sqrt(2 * m) + 1;
+    int B = sqrt(2.0 * m) + 1;
     vector<int> id(n, -1), heavy;
     for (int u = 0; u < n; ++u) {
         if (g[u].size() >= B) id[u] = heavy.size(), heavy.emplace_back(u);
     }
-    vector<vector<int>> heavy_nei(n);
-    for (int u = 0; u < n; ++u) {
-        for (int v : g[u]) {
-            if (id[v] != -1) heavy_nei[u].emplace_back(id[v]);
-        }
-    }
+    vector<size_t> offset(n + 1);
     vector<long long> sum(heavy.size());
-    for (int i = 0; i < heavy.size(); ++i) {
-        for (int v : g[heavy[i]]) sum[i] += val[v];
+    for (size_t i = 0; i < heavy.size(); ++i) {
+        for (int v : g[heavy[i]]) ++offset[v + 1], sum[i] += val[v];
+    }
+    for (int u = 0; u < n; ++u) offset[u + 1] += offset[u];
+    vector<int> neighbor(offset[n]);
+    {
+        auto next = offset;
+        for (size_t i = 0; i < heavy.size(); ++i) {
+            for (int v : g[heavy[i]]) neighbor[next[v]++] = i;
+        }
     }
     vector<long long> res;
     for (auto [op, u, x] : qs) {
         if (op == 1) {
             val[u] += x;
-            for (int i : heavy_nei[u]) sum[i] += x;
+            for (size_t i = offset[u]; i < offset[u + 1]; ++i) sum[neighbor[i]] += x;
         } else {
             if (id[u] != -1) {
                 res.emplace_back(sum[id[u]]);

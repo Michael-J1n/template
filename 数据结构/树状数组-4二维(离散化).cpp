@@ -1,6 +1,25 @@
 #include <bits/stdc++.h>
 using namespace std;
 
+static void compress_bit2d(const vector<pair<int, int>>& points, vector<int>& xs, vector<vector<int>>& ys) {
+    xs.clear();
+    xs.reserve(points.size());
+    for (auto [x, y] : points) xs.push_back(x);
+    sort(xs.begin(), xs.end());
+    xs.erase(unique(xs.begin(), xs.end()), xs.end());
+    int n = xs.size();
+    ys.assign(n + 1, {});
+    // 统一按 y 入桶，桶内保持有序并去重。
+    auto sorted = points;
+    sort(sorted.begin(), sorted.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+    for (auto [x, y] : sorted) {
+        int p = lower_bound(xs.begin(), xs.end(), x) - xs.begin() + 1;
+        for (int i = p; i <= n; i += i & -i) {
+            if (ys[i].empty() || ys[i].back() != y) ys[i].push_back(y);
+        }
+    }
+}
+
 /**
  * 离散化二维树状数组【动态二维点修改与矩形权值和】
  * 坐标使用原始坐标值；查询矩形为闭区间 [x1, x2] × [y1, y2]。
@@ -14,7 +33,7 @@ using namespace std;
  *
  * 适用：修改坐标可提前获得的动态二维点修改、矩形计数、矩形权值和。
  *
- * 复杂度：预处理 O(n log^2 n)；修改、查询 O(log^2 n)；空间 O(n log n)。
+ * 复杂度：预处理 O(n log n)；修改、查询 O(log^2 n)；空间 O(n log n)。
  * 前置条件：所有可能调用 add(x, y, v) 的点必须在初始化时给出。
  */
 struct BIT2D {
@@ -24,22 +43,10 @@ struct BIT2D {
     vector<vector<long long>> bit;
     BIT2D(const vector<pair<int, int>>& points) { init(points); }
     void init(const vector<pair<int, int>>& points) {
-        xs.clear();
-        for (auto [x, y] : points) xs.emplace_back(x);
-        sort(xs.begin(), xs.end());
-        xs.erase(unique(xs.begin(), xs.end()), xs.end());
+        compress_bit2d(points, xs, ys);
         n = xs.size();
-        ys.assign(n + 1, {});
         bit.assign(n + 1, {});
-        for (auto [x, y] : points) {
-            int p = lower_bound(xs.begin(), xs.end(), x) - xs.begin() + 1;
-            for (int i = p; i <= n; i += i & -i) ys[i].emplace_back(y);
-        }
-        for (int i = 1; i <= n; ++i) {
-            sort(ys[i].begin(), ys[i].end());
-            ys[i].erase(unique(ys[i].begin(), ys[i].end()), ys[i].end());
-            bit[i].assign(ys[i].size() + 1, 0);
-        }
+        for (int i = 1; i <= n; ++i) bit[i].assign(ys[i].size() + 1, 0);
     }
     void bit_add(int u, int y, long long v) {
         int p = lower_bound(ys[u].begin(), ys[u].end(), y) - ys[u].begin() + 1;
@@ -63,7 +70,8 @@ struct BIT2D {
     }
     long long query(int x1, int y1, int x2, int y2) const {
         if (x1 > x2 || y1 > y2) return 0;
-        return pref_sum(x2, y2) - pref_sum(x1 - 1, y2) - pref_sum(x2, y1 - 1) + pref_sum(x1 - 1, y1 - 1);
+        return (pref_sum(x2, y2) - pref_sum(x1 - 1, y2))
+             - (pref_sum(x2, y1 - 1) - pref_sum(x1 - 1, y1 - 1));
     }
 };
 
@@ -81,7 +89,7 @@ struct BIT2D {
  * 适用：坐标范围很大、实际出现的修改坐标较少的二维矩形修改与查询。
  *
  * 复杂度：
- * 初始化 O(n log^2 n)，修改与查询 O(log^2 n)，空间 O(n log n)。
+ * 初始化 O(n log n)，修改与查询 O(log^2 n)，空间 O(n log n)。
  */
 struct BIT2DRange {
     int n;
@@ -90,23 +98,13 @@ struct BIT2DRange {
     vector<vector<long long>> b, bx, by, bxy;
     BIT2DRange(const vector<pair<int, int>>& points) { init(points); }
     void init(const vector<pair<int, int>>& points) {
-        xs.clear();
-        for (auto [x, y] : points) xs.emplace_back(x);
-        sort(xs.begin(), xs.end());
-        xs.erase(unique(xs.begin(), xs.end()), xs.end());
+        compress_bit2d(points, xs, ys);
         n = xs.size();
-        ys.assign(n + 1, {});
-        for (auto [x, y] : points) {
-            int p = lower_bound(xs.begin(), xs.end(), x) - xs.begin() + 1;
-            for (int i = p; i <= n; i += i & -i) ys[i].emplace_back(y);
-        }
         b.resize(n + 1);
         bx.resize(n + 1);
         by.resize(n + 1);
         bxy.resize(n + 1);
         for (int i = 1; i <= n; ++i) {
-            sort(ys[i].begin(), ys[i].end());
-            ys[i].erase(unique(ys[i].begin(), ys[i].end()), ys[i].end());
             int m = ys[i].size();
             b[i].assign(m + 1, 0);
             bx[i].assign(m + 1, 0);
@@ -131,10 +129,19 @@ struct BIT2DRange {
         return res;
     }
     void add(int x, int y, long long v) {
-        add(b, x, y, v);
-        add(bx, x, y, v * x);
-        add(by, x, y, v * y);
-        add(bxy, x, y, v * x * y);
+        using ull = unsigned long long;
+        ull dx = ull(v) * x, dy = ull(v) * y, dxy = dx * y;
+        int p = lower_bound(xs.begin(), xs.end(), x) - xs.begin() + 1;
+        for (int i = p; i <= n; i += i & -i) {
+            int q = lower_bound(ys[i].begin(), ys[i].end(), y) - ys[i].begin() + 1;
+            int m = ys[i].size();
+            for (int j = q; j <= m; j += j & -j) {
+                b[i][j] = (long long)(ull(b[i][j]) + v);
+                bx[i][j] = (long long)(bx[i][j] + dx);
+                by[i][j] = (long long)(by[i][j] + dy);
+                bxy[i][j] = (long long)(bxy[i][j] + dxy);
+            }
+        }
     }
     void add_rect(int x1, int y1, int x2, int y2, long long v) {
         add(x1, y1, v);
@@ -144,8 +151,19 @@ struct BIT2DRange {
     }
     long long pref_sum(int x, int y) {
         if (x < 0 || y < 0) return 0;
-        long long X = x + 1, Y = y + 1;
-        return X * Y * pref(b, x, y) - Y * pref(bx, x, y) - X * pref(by, x, y) + pref(bxy, x, y);
+        unsigned long long s = 0, sx = 0, sy = 0, sxy = 0;
+        int p = upper_bound(xs.begin(), xs.end(), x) - xs.begin();
+        for (int i = p; i > 0; i -= i & -i) {
+            int q = upper_bound(ys[i].begin(), ys[i].end(), y) - ys[i].begin();
+            for (int j = q; j > 0; j -= j & -j) {
+                s += b[i][j], sx += bx[i][j], sy += by[i][j], sxy += bxy[i][j];
+            }
+        }
+        unsigned long long X = x + 1, Y = y + 1;
+        return (long long)(X * Y * s - Y * sx - X * sy + sxy);
     }
-    long long query(int x1, int y1, int x2, int y2) { return pref_sum(x2, y2) - pref_sum(x1 - 1, y2) - pref_sum(x2, y1 - 1) + pref_sum(x1 - 1, y1 - 1); }
+    long long query(int x1, int y1, int x2, int y2) {
+        return (pref_sum(x2, y2) - pref_sum(x1 - 1, y2))
+             - (pref_sum(x2, y1 - 1) - pref_sum(x1 - 1, y1 - 1));
+    }
 };

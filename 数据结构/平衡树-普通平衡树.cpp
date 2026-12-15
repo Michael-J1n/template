@@ -11,7 +11,7 @@ using namespace std;
  * erase_all(x)：删除所有 x
  * clear()：清空整棵树
  * size()：返回元素总数，包含重复元素
- * countt(x)：返回 x 的出现次数
+ * count(x)：返回 x 的出现次数
  * lt_cnt(x): 返回严格 <x 的元素出现次数  ==> ge_cnt = size - lt_cnt
  * le_cnt(x): 返回 <=x 的元素出现次数    ==> gt_cnt = size - le_cnt
  * cnt_range(l, r)：返回 [l, r] 内元素个数
@@ -26,7 +26,7 @@ using namespace std;
  *
  * 复杂度：
  * 所有查询和修改期望 O(log n)
- * size O(1)，clear O(1)
+ * 有序建树 O(n)，size O(1)，clear O(1)
  */ 
 template<class T>
 struct Treap {
@@ -113,20 +113,9 @@ struct Treap {
                 pull(u);
                 return;
             }
-            if (!t[u].l || !t[u].r) {
-                int old = u;
-                u = t[u].l ? t[u].l : t[u].r;
-                recycle(old);
-                return;
-            }
-            if (t[t[u].l].pri < t[t[u].r].pri) {
-                u = rot_r(u);
-                _erase_one(t[u].r, x);
-            } else {
-                u = rot_l(u);
-                _erase_one(t[u].l, x);
-            }
-            pull(u);
+            int old = u;
+            u = merge(t[u].l, t[u].r);
+            recycle(old);
             return;
         }
         if (x < t[u].v) _erase_one(t[u].l, x);
@@ -151,11 +140,17 @@ struct Treap {
         return t[u].sz;
     }
     void build_sorted(const vector<T>& a) {
-        t.clear(); t.reserve(a.size() + 1); t.push_back({});
+        t.clear();
+        if (a.size() + 1 > t.capacity()) {
+            size_t distinct = !a.empty();
+            for (size_t i = 1; i < a.size(); ++i) distinct += !(a[i] == a[i - 1]);
+            t.reserve(distinct + 1);
+        }
+        t.push_back({});
         rt = 0, bin = 0;
         int top = 0;
-        for (int i = 0; i < a.size();) {
-            int j = i + 1;
+        for (size_t i = 0; i < a.size();) {
+            size_t j = i + 1;
             while (j < a.size() && a[j] == a[i]) ++j;
             int u = new_node(a[i]);
             t[u].cnt = j - i;
@@ -163,17 +158,20 @@ struct Treap {
             while (top && t[top].pri > t[u].pri) {
                 last = top;
                 top = t[top].sz;
+                pull(last);
             }
             t[u].l = last;
             if (top) t[top].r = u;
+            else rt = u;
             t[u].sz = top;
             top = u;
             i = j;
         }
-        if (!top) return;
-        rt = top;
-        while (t[rt].sz) rt = t[rt].sz;
-        calc_sz(rt);
+        while (top) {
+            int u = top;
+            top = t[u].sz;
+            pull(u);
+        }
     }
     void insert(T x) { rt = _insert(rt, x); }
     void erase_one(T x) { _erase_one(rt, x); }

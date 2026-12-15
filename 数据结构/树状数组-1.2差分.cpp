@@ -14,17 +14,18 @@ struct Fenwick {
     int n;
     vector<T> tr;
     T f(T a, T b) {
-        return a + b;
+        if constexpr (is_integral_v<T>) return T((unsigned long long)a + b);
+        else return a + b;
     }
     T inv(T a) {
-        return -a;
+        if constexpr (is_integral_v<T>) return T(0ULL - a);
+        else return -a;
     }
     Fenwick(int n) : n(n), tr(n + 1, 0) {}
     Fenwick(const vector<T>& a) : n(a.size()), tr(n + 1, 0) {
-        for (int i = 0; i < n; ++i) {
-            tr[i + 1] = f(tr[i + 1], i ? f(a[i], inv(a[i - 1])) : a[i]);
-            int j = i + 1 + ((i + 1) & -(i + 1));
-            if (j <= n) tr[j] = f(tr[j], tr[i + 1]);
+        for (int i = 1; i <= n; ++i) {
+            int j = i & (i - 1);
+            tr[i] = j ? f(a[i - 1], inv(a[j - 1])) : a[i - 1];
         }
     }
     void add(int x, T v) { for (++x; x <= n; x += x & -x) tr[x] = f(tr[x], v); }

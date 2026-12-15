@@ -21,25 +21,25 @@ struct DualHeap {
     void adjust() {
         while (sz1 < sz2) {
             T x = large.top(); large.pop();
-            sum2 -= x, sum1 += x;
+            change(sum2, x, true), change(sum1, x, false);
             --sz2, ++sz1;
             small.push(x);
         }
         while (sz1 > sz2 + 1) {
             T x = small.top(); small.pop();
-            sum1 -= x, sum2 += x;
+            change(sum1, x, true), change(sum2, x, false);
             --sz1, ++sz2;
             large.push(x);
         }
     }
     void emplace(T x) {
-        if (!small.empty() && x <= small.top()) {
+        if (sz1 == sz2 ? (large.empty() || x <= large.top()) : x < small.top()) {
             small.push(x);
-            sum1 += x;
+            change(sum1, x, false);
             ++sz1;
         } else {
             large.push(x);
-            sum2 += x;
+            change(sum2, x, false);
             ++sz2;
         }
         adjust();
@@ -49,6 +49,16 @@ struct DualHeap {
     T median_r() { return sz1 == sz2 ? large.top() : small.top(); }
     long long distance_sum() {
         long long mid = small.top();
-        return mid * sz1 - sum1 + sum2 - mid * sz2;
+        return (long long)((unsigned long long)mid * (sz1 - sz2) - sum1 + sum2);
+    }
+private:
+    static void change(long long& s, T x, bool subtract) {
+        if constexpr (is_integral_v<T>) {
+            auto d = (unsigned long long)x;
+            s = (long long)(s + (subtract ? 0ULL - d : d));
+        } else {
+            if (subtract) s -= x;
+            else s += x;
+        }
     }
 };

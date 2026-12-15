@@ -9,8 +9,10 @@ using namespace std;
  * unite(x, y, wt) 代表 val[x] + wt = val[y]
  * dis(x, y) 返回 x -> y 的距离，即 val[x] + dis(x, y) = val[y]
  * dis(x) 返回 x -> root 的距离
+ * 查询及一致性比较中的真实差值须在 long long 范围内，内部根偏移可按 64 位位型保存。
  */
 struct WeightedUFS {
+    using ull = unsigned long long;
     vector<int> pa, sz;
     vector<long long> w;
     int cc;
@@ -23,7 +25,7 @@ struct WeightedUFS {
         if (pa[x] == x) return x;
         int p = pa[x];
         pa[x] = find(p);
-        w[x] += w[p];
+        w[x] = static_cast<long long>(ull(w[x]) + ull(w[p]));
         return pa[x];
     }
     /**
@@ -35,16 +37,16 @@ struct WeightedUFS {
      */
     bool unite(int x, int y, long long wt) {
         int px = find(x), py = find(y);
-        if (px == py) return w[x] - w[y] == wt;
-        long long d = w[y] - w[x] + wt;
+        if (px == py) return ull(w[x]) - ull(w[y]) == ull(wt);
+        ull d = ull(w[y]) - ull(w[x]) + ull(wt);
         --cc;
         if (sz[px] > sz[py]) {
             swap(px, py);
-            d = -d;
+            d = 0 - d;
         }
         // 到这里，d 表示如果把根 px 挂到根 py 下面，应该设置的 w[px]=d，即 px 相对于 py 的权值偏差
         pa[px] = py;
-        w[px] = d;
+        w[px] = static_cast<long long>(d);
         sz[py] += sz[px];
         return true;
     }
@@ -54,7 +56,7 @@ struct WeightedUFS {
     long long dis(int x, int y) {
         int px = find(x), py = find(y);
         assert(px == py);
-        return w[x] - w[y];
+        return static_cast<long long>(ull(w[x]) - ull(w[y]));
     }
     long long dis(int x) {
         find(x);

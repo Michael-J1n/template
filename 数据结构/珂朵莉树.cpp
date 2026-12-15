@@ -12,7 +12,7 @@ using namespace std;
  * split(l,r)：将区间 [l,r] 在左右边界断开成为新段；每次只会多出两段，严格摊还最终段一共只有 O(n + q) 个
  * assign(l,r,v)：将区间 [l,r] 全部赋值为 v；O(log n + k)，其中 k 为操作涉及的区间数量，q 次总计 O(n + q log n)
  * add(l,r,v)：将区间 [l,r] 全部加上 v；O(log n + k)，不严格均摊
- * kth(l,r,k)：返回区间 [l,r] 中第 k 小的数；O(log n + k log k)，不严格均摊
+ * kth(l,r,k)：返回区间 [l,r] 中第 k 小的数；期望 O(log n + s)，s 为遍历的段数，不严格均摊
  * for_each(l,r,f)：对于下标在 [l, r] 中的每一段，依次调用 f(段左端点, 段右端点, 段颜色值)；
  *                  f(L,R,v) 代表 [L,R] 段值为 v，在这段上统计；
  *                  总复杂度 O(log n + k)，在 for_each(l,r,f) 后紧接 assign(l,r,v) 可以保证严格均摊（每个旧段只会被访问并消灭一次，保证所有操作累计遍历的旧端数为 n + Q）
@@ -44,12 +44,12 @@ struct tr_node {
 struct ODT {
     long long n = 1;
     set<tr_node> tree;
-    ODT(set<tr_node> st) : tree(st) { n = tree.rbegin()->r + 1; }
+    ODT(set<tr_node> st) : tree(move(st)) { n = tree.rbegin()->r + 1; }
     ODT(const vector<long long>& a) : n(a.size() - 1) {
-        for (int l = 0; l <= n; ) {
-            int r = l;
+        for (long long l = 0; l <= n; ) {
+            long long r = l;
             while (r + 1 <= n && a[r + 1] == a[l]) ++r;
-            tree.emplace(l, r, a[l]);
+            tree.emplace_hint(tree.end(), l, r, a[l]);
             l = r + 1;
         }
         ++n;
@@ -62,42 +62,41 @@ struct ODT {
         if (pos >= n) return tree.end();
         auto it = tree.lower_bound(tr_node(pos, 0, 0));
         if (it != tree.end() && it->l == pos) return it;
-        --it;
-        long long l = it->l, r = it->r, v = it->v;
-        tree.erase(it);
-        tree.emplace(l, pos - 1, v);
-        return tree.emplace(pos, r, v).first;
+        auto left = tree.extract(prev(it));
+        long long r = left.value().r, v = left.value().v;
+        left.value().r = pos - 1;
+        tree.insert(it, move(left));
+        return tree.emplace_hint(it, pos, r, v);
     }
     void split(int l, int r) {
         split(l);
         if (r + 1 < n) split(r + 1);
     }
     auto merge_around(set<tr_node>::iterator it) {
+        auto first = it, last = next(it);
+        long long r = it->r;
         if (it != tree.begin()) {
-            auto pre = prev(it);
-            if (pre->r + 1 == it->l && pre->v == it->v) {
-                long long l = pre->l, r = it->r, v = it->v;
-                tree.erase(pre);
-                tree.erase(it);
-                it = tree.emplace(l, r, v).first;
-            }
+            auto left = prev(it);
+            if (left->r + 1 == it->l && left->v == it->v) first = left;
         }
-        auto nxt = next(it);
-        if (nxt != tree.end() && it->r + 1 == nxt->l && it->v == nxt->v) {
-            long long l = it->l, r = nxt->r, v = it->v;
-            tree.erase(nxt);
-            tree.erase(it);
-            it = tree.emplace(l, r, v).first;
-        }
-        return it;
+        bool join_right = last != tree.end() && r + 1 == last->l && last->v == it->v;
+        if (first == it && !join_right) return it;
+        if (join_right) r = (last++)->r;
+        auto after = next(first);
+        auto node = tree.extract(first);
+        tree.erase(after, last);
+        node.value().r = r;
+        return tree.insert(last, move(node));
     }
     void assign(long long l, long long r, long long v) {
-        auto end = split(r + 1), begin = split(l);
-        tree.erase(begin, end);
-        merge_around(tree.emplace(l, r, v).first);
+        auto end = split(r + 1), begin = split(l), after = next(begin);
+        auto node = tree.extract(begin);
+        tree.erase(after, end);
+        node.value().r = r, node.value().v = v;
+        merge_around(tree.insert(end, move(node)));
     }
     void add(long long l, long long r, long long v) {
-        auto begin = split(l), end = split(r + 1);
+        auto end = split(r + 1), begin = split(l);
         for (auto it = begin; it != end; ++it) {
             it->v += v;
         }
@@ -117,10 +116,15 @@ struct ODT {
         for_each(l, r, [&](long long L, long long R, long long v) {
             vp.emplace_back(v, R - L + 1);
         });
-        sort(vp.begin(), vp.end());
-        for (auto& [v, cnt] : vp) {
-            k -= cnt;
-            if (k <= 0) return v;
+        auto first = vp.begin(), last = vp.end();
+        while (first != last) {
+            auto mid = first + (last - first) / 2;
+            nth_element(first, mid, last);
+            long long left = 0;
+            for (auto it = first; it != mid; ++it) left += it->second;
+            if (k <= left) last = mid;
+            else if (k - left <= mid->second) return mid->first;
+            else k -= left + mid->second, first = mid + 1;
         }
         return -1;
     }

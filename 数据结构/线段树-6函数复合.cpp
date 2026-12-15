@@ -37,9 +37,9 @@ struct SegTree {
     }
     // -----------------------------修改结束----------------------------------
     SegTree() {}
-    SegTree(int _n) : n(_n) { tr.assign(n * 4 + 5, E); }
+    SegTree(int _n) : n(_n) { tr.assign(2 * bit_ceil(size_t(n)), E); }
     SegTree(const vector<Node>& a) : n(a.size()) {
-        tr.assign(n * 4 + 5, E);
+        tr.assign(2 * bit_ceil(size_t(n)), E);
         build(1, 0, n - 1, a);
     }
     void pushup(int u) { tr[u] = merge(tr[u << 1], tr[u << 1 | 1]); }

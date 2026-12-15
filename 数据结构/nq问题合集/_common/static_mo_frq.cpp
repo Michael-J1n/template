@@ -1,169 +1,159 @@
-#include <bits/stdc++.h>
-using namespace std;
+#ifndef NQ_STATIC_MO_FRQ_CPP
+#define NQ_STATIC_MO_FRQ_CPP
 
-/*
-StaticMoFrq：静态区间频率表 / 众数 / 不同值个数，0-based，闭区间 [l,r]。
-
-用法：
-1. add_query(l, r) 加入询问，返回 id。
-2. solve_tables() 返回每个询问的频率表 unordered_map<long long,int>。
-3. solve_distinct() 返回不同值个数。
-4. solve_mode() 返回众数；次数相同时取值最小的那个。
-
-复杂度：莫队 O((n+q)sqrt n)，频率表输出还要额外加上答案表大小。
-*/
+#include <unordered_map>
+#include "mo_support.hpp"
+#include "static_block_index.hpp"
 
 struct StaticMoFrq {
     using ll = long long;
-    struct Hash {
-        static uint64_t splitmix64(uint64_t x) {
-            x += 0x9e3779b97f4a7c15ull;
-            x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ull;
-            x = (x ^ (x >> 27)) * 0x94d049bb133111ebull;
-            return x ^ (x >> 31);
-        }
-        size_t operator()(ll x) const {
-            static const uint64_t FIXED_RANDOM = chrono::steady_clock::now().time_since_epoch().count();
-            return splitmix64((uint64_t)x + FIXED_RANDOM);
-        }
-    };
-    struct Query {
-        int l, r, id;
-    };
-    int n, B;
-    vector<ll> a, vals;
-    vector<int> ca;
-    vector<Query> qs;
-    mutable vector<Query> ordCache;
-    mutable bool ordDirty = true;
+    using Hash = nq::Hash64;
+    using Table = std::unordered_map<ll, int, Hash>;
 
-    StaticMoFrq() {}
-    StaticMoFrq(const vector<ll>& nums) {
-        init(nums);
-    }
-    void init(const vector<ll>& nums) {
-        a = nums;
-        n = a.size();
-        B = max(1, isqrt(max(1, n)));
-        vals = a;
-        sort(vals.begin(), vals.end());
-        vals.erase(unique(vals.begin(), vals.end()), vals.end());
-        ca.resize(n);
-        for (int i = 0; i < n; ++i) ca[i] = lower_bound(vals.begin(), vals.end(), a[i]) - vals.begin();
-        qs.clear();
-        ordCache.clear();
-        ordDirty = true;
-    }
-    int isqrt(int x) const {
-        int l = 0, r = min(x, 46340), ans = 0;
-        while (l <= r) {
-            int mid = (l + r) >> 1;
-            if (1LL * mid * mid <= x) ans = mid, l = mid + 1;
-            else r = mid - 1;
+    StaticMoFrq() = default;
+    StaticMoFrq(const std::vector<ll>& nums) { init(nums); }
+    void init(const std::vector<ll>& nums) {
+        int n = nq::index_size(nums.size());
+        vals.clear();
+        ranks.resize(n);
+        std::unordered_map<ll, int, Hash> symbols;
+        symbols.reserve(std::min(n, 65536));
+        for (int i = 0; i < n; ++i) {
+            auto [it, inserted] = symbols.try_emplace(nums[i], int(vals.size()));
+            if (inserted) vals.push_back(nums[i]);
+            ranks[i] = it->second;
         }
-        return ans;
+        queries.clear();
     }
-    int add_query(int l, int r) {
-        l = max(l, 0), r = min(r, n - 1);
-        int id = qs.size();
-        if (l > r) qs.push_back({0, -1, id});
-        else qs.push_back({l, r, id});
-        ordDirty = true;
-        return id;
+    int add_query(int l, int r) { return nq::add_mo_query(queries, int(ranks.size()), l, r); }
+
+    std::vector<int> solve_distinct() const {
+        std::vector<int> result(queries.size()), count(vals.size());
+        int different = 0;
+        run([&](int id, int delta) {
+            bool was_present = count[id] != 0;
+            count[id] += delta;
+            different += int(count[id] != 0) - int(was_present);
+        }, [&](int id) { result[id] = different; });
+        return result;
     }
-    const vector<Query>& order() const {
-        if (!ordDirty) return ordCache;
-        ordCache = qs;
-        int BB = max(1, n / max(1, isqrt(max(1, (int)qs.size()))));
-        sort(ordCache.begin(), ordCache.end(), [&](const Query& x, const Query& y) {
-            int bx = x.l / BB, by = y.l / BB;
-            if (bx != by) return bx < by;
-            if (bx & 1) return x.r > y.r;
-            return x.r < y.r;
-        });
-        ordDirty = false;
-        return ordCache;
-    }
-    vector<int> solve_distinct() const {
-        vector<int> res(qs.size());
-        vector<int> cnt(vals.size(), 0);
-        int l = 0, r = -1, cur = 0;
-        auto add = [&](int p) {
-            if (cnt[ca[p]]++ == 0) ++cur;
-        };
-        auto del = [&](int p) {
-            if (--cnt[ca[p]] == 0) --cur;
-        };
-        for (auto& q : order()) {
-            while (r < q.r) add(++r);
-            while (l > q.l) add(--l);
-            while (r > q.r) del(r--);
-            while (l < q.l) del(l++);
-            res[q.id] = cur;
+
+    std::vector<Table> solve_tables() const {
+        std::vector<Table> result(queries.size());
+        int n = int(ranks.size()), last = -1;
+        ll total = 0;
+        for (const auto& q : queries) if (q.l <= q.r) {
+            last = std::max(last, q.r);
+            total += q.r - q.l + 1;
         }
-        return res;
-    }
-    vector<unordered_map<ll, int, Hash>> solve_tables() const {
-        vector<unordered_map<ll, int, Hash>> res(qs.size());
-        vector<int> cnt(vals.size(), 0);
-        vector<int> active, pos(vals.size(), -1);
-        active.reserve(vals.size());
-        int l = 0, r = -1;
-        auto add = [&](int p) {
-            int x = ca[p];
-            if (cnt[x]++ == 0) {
-                pos[x] = active.size();
-                active.emplace_back(x);
+        if (last < 0) return result;
+        if (vals.size() == 1) {
+            for (const auto& q : queries) if (q.l <= q.r) result[q.id].emplace(vals[0], q.r - q.l + 1);
+            return result;
+        }
+        if (vals.size() == ranks.size() || total <= last + 1) {
+            for (const auto& q : queries) if (q.l <= q.r) {
+                auto& table = result[q.id];
+                table.reserve(std::min(size_t(q.r - q.l + 1), vals.size()));
+                for (int p = q.l; p <= q.r; ++p) ++table[vals[ranks[p]]];
             }
-        };
-        auto del = [&](int p) {
-            int x = ca[p];
-            if (--cnt[x] == 0) {
-                int p = pos[x], y = active.back();
-                active[p] = y;
-                pos[y] = p;
-                active.pop_back();
-                pos[x] = -1;
+            return result;
+        }
+
+        std::vector<int> previous(last + 1), before(last + 1), count(vals.size());
+        {
+            std::vector<int> last_position(vals.size(), -1);
+            for (int p = 0; p <= last; ++p) {
+                int id = ranks[p];
+                previous[p] = last_position[id];
+                last_position[id] = p;
+                before[p] = count[id]++;
             }
-        };
-        for (auto& q : order()) {
-            while (r < q.r) add(++r);
-            while (l > q.l) add(--l);
-            while (r > q.r) del(r--);
-            while (l < q.l) del(l++);
-            auto& mp = res[q.id];
-            mp.max_load_factor(0.7);
-            mp.reserve(active.size() + 5);
-            for (int x : active) mp[vals[x]] = cnt[x];
         }
-        return res;
+        PreviousMinimum minimum(previous);
+        std::fill(count.begin(), count.end(), 0);
+        std::vector<int> head(last + 1, -1), next(queries.size());
+        for (const auto& q : queries) if (q.l <= q.r) {
+            next[q.id] = head[q.r];
+            head[q.r] = q.id;
+        }
+
+        int repeats = n - int(vals.size());
+        std::vector<int> first_positions;
+        for (int r = 0; r <= last; ++r) {
+            ++count[ranks[r]];
+            for (int id = head[r]; id != -1; id = next[id]) {
+                int l = queries[id].l, len = r - l + 1;
+                auto& table = result[id];
+                auto emit = [&](int p) {
+                    int x = ranks[p];
+                    table.emplace(vals[x], count[x] - before[p]);
+                };
+                if (len <= 32 || len / 2 >= repeats) {
+                    // In the second case, at least half the positions are first occurrences.
+                    table.reserve(std::min(size_t(len), vals.size()));
+                    for (int p = l; p <= r; ++p) if (previous[p] < l) emit(p);
+                } else {
+                    first_positions.clear();
+                    auto collect = [&](int p) { first_positions.push_back(p); };
+                    minimum.report(l, r, l, collect);
+                    table.reserve(first_positions.size());
+                    for (int p : first_positions) emit(p);
+                }
+            }
+        }
+        return result;
     }
-    vector<ll> solve_mode() const {
-        vector<ll> res(qs.size(), 0);
-        vector<int> cnt(vals.size(), 0);
-        vector<set<int>> bucket(n + 1);
-        int l = 0, r = -1, best = 0;
-        auto add = [&](int p) {
-            int x = ca[p], c = cnt[x];
-            if (c) bucket[c].erase(x);
-            ++cnt[x];
-            bucket[c + 1].insert(x);
-            best = max(best, c + 1);
-        };
-        auto del = [&](int p) {
-            int x = ca[p], c = cnt[x];
-            bucket[c].erase(x);
-            --cnt[x];
-            if (c - 1) bucket[c - 1].insert(x);
-            while (best && bucket[best].empty()) --best;
-        };
-        for (auto& q : order()) {
-            while (r < q.r) add(++r);
-            while (l > q.l) add(--l);
-            while (r > q.r) del(r--);
-            while (l < q.l) del(l++);
-            if (best) res[q.id] = vals[*bucket[best].begin()];
+
+    std::vector<ll> solve_mode() const {
+        std::vector<ll> result(queries.size());
+        if (queries.empty()) return result;
+        auto order = nq::unique_values(vals);
+        std::vector<int> sorted_id(vals.size());
+        for (size_t i = 0; i < vals.size(); ++i) sorted_id[i] = nq::value_rank(order, vals[i]);
+        nq::ModeCounter mode(int(vals.size()));
+        run([&](int id, int delta) { mode.adjust(sorted_id[id], delta); },
+            [&](int id) { result[id] = order[mode.mode()]; });
+        return result;
+    }
+
+private:
+    struct PreviousMinimum {
+        const std::vector<int>& previous;
+        nq::StaticExtremeIndex<false> index;
+
+        explicit PreviousMinimum(const std::vector<int>& positions) : previous(positions) {
+            index.init(int(previous.size()), [&](int p) { return previous[p]; });
         }
-        return res;
+
+        template<class Emit>
+        void report(int l, int r, int threshold, Emit& emit) const {
+            auto key = [&](int p) { return previous[p]; };
+            while (l <= r) {
+                int p = index.index(l, r, key);
+                if (previous[p] >= threshold) return;
+                emit(p);
+                if (p - l < r - p) {
+                    report(l, p - 1, threshold, emit);
+                    l = p + 1;
+                } else {
+                    report(p + 1, r, threshold, emit);
+                    r = p - 1;
+                }
+            }
+        }
+    };
+
+    std::vector<ll> vals;
+    std::vector<int> ranks;
+    std::vector<nq::MoQuery> queries;
+
+    template<class Adjust, class Answer>
+    void run(Adjust adjust, Answer answer) const {
+        auto move = [&](int p, int delta) { adjust(ranks[p], delta); };
+        nq::run_mo(int(ranks.size()), queries, 0, move, move, [](int, int, int) {},
+                   [&](const nq::MoQuery& q) { answer(q.id); });
     }
 };
+
+#endif

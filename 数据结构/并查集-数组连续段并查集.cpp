@@ -33,7 +33,7 @@ struct SegUFS {
         if (sz[px] < sz[py]) swap(px, py);
         pa[py] = px;
         sz[px] += sz[py];
-        sum[px] += sum[py];
+        sum[px] = int(unsigned(sum[px]) + unsigned(sum[py]));
         L[px] = min(L[px], L[py]);
         R[px] = max(R[px], R[py]);
         --cc;

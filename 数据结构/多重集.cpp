@@ -10,6 +10,7 @@ using namespace std;
  * 支持操作：
  * insert(x)：插入一个 x
  * erase_one(x)：删除一个 x
+ * erase_one 的参数 x 需要当前存在。
  * erase_all(x)：删除所有 x
  * clear()：清空
  * size()：返回元素总数，包含重复元素
@@ -30,7 +31,7 @@ using namespace std;
  * 单个对象约占二十余 MB，建议定义为全局或 static（static buffered_multiset tr;）；但注意多测时要记得提前 clear()。
  *
  * 复杂度：
- * insert / erase_one 先 O(1) 加入缓冲。
+ * insert / erase_one 通常 O(1) 加入缓冲；缓冲写满时直接处理。
  * 查询前自动处理缓冲；小批修改逐个应用，大批修改使用 radix sort + O(n) 重建。
  * 查询本身约 O(log n)，但单次查询可能触发整体重建。
  */
@@ -187,18 +188,18 @@ struct buffered_multiset {
         build_bit();
     }
     void radix_sort(int* a, int n) {
+        if (n < 2) return;
+        memset(radix_cnt, 0, sizeof(radix_cnt));
+        for (int i = 0; i < n; ++i) {
+            unsigned x = (unsigned)a[i] ^ 0x80000000u;
+            ++radix_cnt[0][x & 255], ++radix_cnt[1][x >> 8 & 255];
+            ++radix_cnt[2][x >> 16 & 255], ++radix_cnt[3][x >> 24];
+        }
         auto pass = [&](int* src, int* dst, unsigned* cnt, int shift, bool sign) {
-            memset(cnt, 0, 256 * sizeof(unsigned));
-            for (int i = 0; i < n; ++i) {
-                unsigned v = (unsigned)src[i];
-                unsigned k = sign ? ((v >> shift) ^ 0x80) & 255 : (v >> shift) & 255;
-                ++cnt[k];
-            }
             for (int i = 1; i < 256; ++i) cnt[i] += cnt[i - 1];
             for (int i = n - 1; i >= 0; --i) {
-                unsigned v = (unsigned)src[i];
-                unsigned k = sign ? ((v >> shift) ^ 0x80) & 255 : (v >> shift) & 255;
-                dst[--cnt[k]] = src[i];
+                unsigned key = (unsigned)src[i] >> shift & 255;
+                dst[--cnt[sign ? key ^ 128 : key]] = src[i];
             }
         };
         pass(a, tmp_buf, radix_cnt[0], 0, false);
@@ -221,6 +222,10 @@ struct buffered_multiset {
         bool bulk_erase = committed_size + 40 * block_half < erase_cnt * 2;
         radix_sort(insert_buf, insert_cnt);
         if (bulk_erase) radix_sort(erase_buf, erase_cnt);
+        int need = committed_size + insert_cnt - (bulk_erase ? erase_cnt : 0);
+        vector<int> overflow;
+        if (need > max_pending) overflow.resize(need);
+        int* merged = overflow.empty() ? tmp_buf : overflow.data();
         int ii = 0, di = 0, out = 0;
         if (bulk_erase) {
             for (int i = 0; i < block_cnt; ++i) {
@@ -229,15 +234,15 @@ struct buffered_multiset {
                     int x = a[j];
                     while (ii < insert_cnt && insert_buf[ii] <= x) {
                         if (di < erase_cnt && insert_buf[ii] == erase_buf[di]) ++ii, ++di;
-                        else tmp_buf[out++] = insert_buf[ii++];
+                        else merged[out++] = insert_buf[ii++];
                     }
                     if (di < erase_cnt && x == erase_buf[di]) ++di;
-                    else tmp_buf[out++] = x;
+                    else merged[out++] = x;
                 }
             }
             while (ii < insert_cnt) {
                 if (di < erase_cnt && insert_buf[ii] == erase_buf[di]) ++ii, ++di;
-                else tmp_buf[out++] = insert_buf[ii++];
+                else merged[out++] = insert_buf[ii++];
             }
             committed_size = out;
         } else {
@@ -245,21 +250,20 @@ struct buffered_multiset {
                 const int* a = block(i);
                 for (int j = 0; j < block_len[i]; ++j) {
                     int x = a[j];
-                    while (ii < insert_cnt && insert_buf[ii] <= x) tmp_buf[out++] = insert_buf[ii++];
-                    tmp_buf[out++] = x;
+                    while (ii < insert_cnt && insert_buf[ii] <= x) merged[out++] = insert_buf[ii++];
+                    merged[out++] = x;
                 }
             }
-            while (ii < insert_cnt) tmp_buf[out++] = insert_buf[ii++];
+            while (ii < insert_cnt) merged[out++] = insert_buf[ii++];
             committed_size = out;
         }
         reset_blocks();
-        for (int i = 0; i < out; ++i) {
-            int b = block_cnt - 1;
-            block(b)[block_len[b]++] = tmp_buf[i];
-            if (block_len[b] == block_half && i + 1 < out) {
-                block_id[block_cnt] = alloc_block();
-                block_len[block_cnt++] = 0;
-            }
+        for (int i = 0, b = 0; i < out; ++b) {
+            int len = min(block_half, out - i);
+            if (b) block_id[block_cnt++] = alloc_block();
+            block_len[b] = len;
+            memcpy(block(b), merged + i, len * sizeof(int));
+            i += len;
         }
         build_group_max();
         build_bit();
@@ -275,14 +279,24 @@ struct buffered_multiset {
     }
     void prepare() {
         if (!insert_cnt && !erase_cnt) return;
-        if (committed_size + 40 * block_half < insert_cnt * 2) rebuild();
+        if (committed_size + 40 * block_half < 2 * max(insert_cnt, erase_cnt)) rebuild();
         else apply_pending();
     }
-    void insert(int x) { insert_buf[insert_cnt++] = x; }
-    void erase_one(int x) { erase_buf[erase_cnt++] = x; }
+    void insert(int x) {
+        if (insert_cnt == max_pending) prepare();
+        insert_buf[insert_cnt++] = x;
+    }
+    void erase_one(int x) {
+        if (erase_cnt == max_pending) prepare();
+        erase_buf[erase_cnt++] = x;
+    }
     void erase_all(int x) {
-        int c = count(x);
-        while (c--) erase_buf[erase_cnt++] = x;
+        for (int c = count(x); c;) {
+            int len = min(c, max_pending - erase_cnt);
+            fill_n(erase_buf + erase_cnt, len, x);
+            erase_cnt += len, c -= len;
+            if (c) prepare();
+        }
     }
     void clear() {
         reset_blocks();

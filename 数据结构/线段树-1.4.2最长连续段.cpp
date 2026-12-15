@@ -14,7 +14,7 @@ struct SegTree {
     };
     int n;
     vector<Node> tr;
-    SegTree(const vector<T>& a) : n(a.size()), tr(n << 2) {
+    SegTree(const vector<T>& a) : n(a.size()), tr(2 * bit_ceil(size_t(n))) {
         build(1, 0, n - 1, a);
     }
     Node merge(const Node& a, const Node& b) {

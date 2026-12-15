@@ -17,7 +17,6 @@ struct ChairmanTree {
     void init(int _L, int _R) {
         L = _L, R = _R;
         tr.clear();
-        tr.reserve(1 << 20);
         tr.push_back(Z);
     }
     Node new_val(T v) { return {v, 0, 0}; }
@@ -53,7 +52,7 @@ struct ChairmanTree {
             tr[u] = new_val(a[l]);
             return u;
         }
-        int mid = l + r >> 1;
+        int mid = midpoint(l, r);
         tr[u].ls = build(l, mid, a);
         tr[u].rs = build(mid + 1, r, a);
         pushup(u);
@@ -68,7 +67,7 @@ struct ChairmanTree {
             }
             return cur;
         }
-        int mid = l + r >> 1;
+        int mid = midpoint(l, r);
         if (p <= mid) tr[cur].ls = modify(tr[cur].ls, l, mid, p, v, op);
         else tr[cur].rs = modify(tr[cur].rs, mid + 1, r, p, v, op);
         pushup(cur);
@@ -84,7 +83,7 @@ struct ChairmanTree {
     }
     Node query(int u, int l, int r, int ql, int qr) {
         if (ql <= l && r <= qr) return get_node(u);
-        int mid = l + r >> 1;
+        int mid = midpoint(l, r);
         if (qr <= mid) return query(tr[u].ls, l, mid, ql, qr);
         if (ql > mid) return query(tr[u].rs, mid + 1, r, ql, qr);
         return merge(query(tr[u].ls, l, mid, ql, qr), query(tr[u].rs, mid + 1, r, ql, qr));
@@ -98,11 +97,11 @@ struct ChairmanTree {
     Node get(int root, int p) { return query(root, p, p); }
     int kth(int rtl, int rtr, int l, int r, int k) {
         if (l == r) return l;
-        int mid = l + r >> 1;
+        int mid = midpoint(l, r);
         // tr[rt].ls：根为rt的树的左儿子编号，代表前一半值域的值域树；对应树根的sum值做差代表区间内前半值域的元素个数
-        int cnt = tr[tr[rtr].ls].sum - tr[tr[rtl].ls].sum;
+        T cnt = tr[tr[rtr].ls].sum - tr[tr[rtl].ls].sum;
         if (k <= cnt) return kth(tr[rtl].ls, tr[rtr].ls, l, mid, k);
-        else return kth(tr[rtl].rs, tr[rtr].rs, mid + 1, r, k - cnt);
+        else return kth(tr[rtl].rs, tr[rtr].rs, mid + 1, r, k - int(cnt));
     }
     int kth(int rtl, int rtr, int k) { return kth(rtl, rtr, L, R, k); }
 };
@@ -139,6 +138,9 @@ struct staticKth {
         sum_rt.resize(n + 1);
         tr.init(0, tot - 1);
         sum_tr.init(0, tot - 1);
+        size_t cap = 1 + size_t(n) * (1 + bit_width(unsigned(tot ? tot - 1 : 0)));
+        tr.tr.reserve(cap);
+        sum_tr.tr.reserve(cap);
         rt[0] = 0;
         sum_rt[0] = 0;
         for (int i = 0; i < n; ++i) {
@@ -153,11 +155,20 @@ struct staticKth {
     int count_leq(int l, int r, int x) {
         int id = upper_bound(xs.begin(), xs.end(), x) - xs.begin() - 1;
         if (id < 0) return 0;
-        return tr.query(rt[r + 1], 0, id).sum - tr.query(rt[l], 0, id).sum;
+        int lo = 0, hi = int(xs.size()) - 1, a = rt[l], b = rt[r + 1], count = 0;
+        while (lo < hi && id < hi) {
+            int mid = midpoint(lo, hi), al = tr.tr[a].ls, bl = tr.tr[b].ls;
+            if (id <= mid) a = al, b = bl, hi = mid;
+            else {
+                count += tr.tr[bl].sum - tr.tr[al].sum;
+                a = tr.tr[a].rs; b = tr.tr[b].rs; lo = mid + 1;
+            }
+        }
+        return count + tr.tr[b].sum - tr.tr[a].sum;
     }
     long long sum_k_smallest(int cnt_l, int cnt_r, int sum_l, int sum_r, int l, int r, int k) {
         if (l == r) return 1LL * k * xs[l];
-        int mid = (l + r) >> 1;
+        int mid = midpoint(l, r);
         int left_cnt = tr.tr[tr.tr[cnt_r].ls].sum - tr.tr[tr.tr[cnt_l].ls].sum;
         if (k <= left_cnt) {
             return sum_k_smallest(tr.tr[cnt_l].ls, tr.tr[cnt_r].ls, sum_tr.tr[sum_l].ls, sum_tr.tr[sum_r].ls, l, mid, k);
@@ -166,6 +177,7 @@ struct staticKth {
         return left_sum + sum_k_smallest(tr.tr[cnt_l].rs, tr.tr[cnt_r].rs, sum_tr.tr[sum_l].rs, sum_tr.tr[sum_r].rs, mid + 1, r, k - left_cnt);
     }
     long long sum_k_smallest(int l, int r, int k) {
+        if (!k) return 0;
         return sum_k_smallest(rt[l], rt[r + 1], sum_rt[l], sum_rt[r + 1], 0, xs.size() - 1, k);
     }
 };

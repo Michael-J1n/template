@@ -21,10 +21,8 @@ struct BIT2D {
     BIT2D(vector<vector<T>>& a) : n(a.size()), m(a[0].size()) {
         c.assign(n + 1, vector<T>(m + 1));
         for (int i = 1; i <= n; ++i) {
-            for (int j = 1; j <= m; ++j) c[i][j] = a[i - 1][j - 1];
-        }
-        for (int i = 1; i <= n; ++i) {
             for (int j = 1; j <= m; ++j) {
+                c[i][j] += a[i - 1][j - 1];
                 int nj = j + (j & -j);
                 if (nj <= m) c[i][nj] += c[i][j];
             }
@@ -42,7 +40,14 @@ struct BIT2D {
             for (int j = y; j <= m; j += j & -j) c[i][j] += val;
         }
     }
-    void set(int x, int y, T val) { add(x, y, val - get(x, y)); }
+    void set(int x, int y, T val) {
+        if constexpr (is_integral_v<T>) {
+            unsigned long long d = (unsigned long long)val - get(x, y);
+            for (int i = x + 1; i <= n; i += i & -i) {
+                for (int j = y + 1; j <= m; j += j & -j) c[i][j] = T(c[i][j] + d);
+            }
+        } else add(x, y, val - get(x, y));
+    }
     T pref_sum(int x, int y) {
         ++x, ++y;
         T sum = T{};
@@ -53,11 +58,24 @@ struct BIT2D {
     }
     T range_sum(int x1, int x2, int y1, int y2) {
         if (x1 > x2 || y1 > y2) return T{};
-        T sum = pref_sum(x2, y2);
+        using Sum = conditional_t<is_integral_v<T>, unsigned long long, T>;
+        Sum sum = pref_sum(x2, y2);
         if (x1) sum -= pref_sum(x1 - 1, y2);
         if (y1) sum -= pref_sum(x2, y1 - 1);
         if (x1 && y1) sum += pref_sum(x1 - 1, y1 - 1);
-        return sum;
+        return T(sum);
     }
-    T get(int x, int y) { return range_sum(x, x, y, y); }
+    T get(int x, int y) {
+        using Sum = conditional_t<is_integral_v<T>, unsigned long long, T>;
+        ++x, ++y;
+        int lx = x & (x - 1), ly = y & (y - 1);
+        Sum val = c[x][y];
+        for (int j = y - 1; j > ly; j &= j - 1) val -= c[x][j];
+        for (int i = x - 1; i > lx; i &= i - 1) {
+            Sum part = c[i][y];
+            for (int j = y - 1; j > ly; j &= j - 1) part -= c[i][j];
+            val -= part;
+        }
+        return T(val);
+    }
 };

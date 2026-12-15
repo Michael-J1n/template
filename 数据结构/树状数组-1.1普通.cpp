@@ -20,8 +20,8 @@ struct BIT {
     BIT(int _n) : n(_n) { c.resize(n + 1); }
     BIT(vector<T>& a) : n(a.size()) {
         c.resize(n + 1);
-        for (int i = 1; i <= n; ++i) c[i] = a[i - 1];
         for (int i = 1; i <= n; ++i) {
+            c[i] += (long long)a[i - 1];
             int j = i + (i & -i);
             if (j <= n) c[j] += c[i];
         }
@@ -30,7 +30,12 @@ struct BIT {
         ++id;
         for (int i = id; i <= n; i += i & -i) c[i] += val;
     }
-    void set(int id, T val) { add(id, val - get(id)); }
+    void set(int id, T val) {
+        if constexpr (is_integral_v<T>) {
+            unsigned long long d = (unsigned long long)val - get(id);
+            for (int i = id + 1; i <= n; i += i & -i) c[i] = (long long)(c[i] + d);
+        } else add(id, val - get(id));
+    }
     long long pref_sum(int id) {
         ++id;
         long long sum = 0;
@@ -41,7 +46,12 @@ struct BIT {
         if (l > r) return 0;
         return pref_sum(r) - (l ? pref_sum(l - 1) : 0);
     }
-    long long get(int id) { return range_sum(id, id); }
+    long long get(int id) {
+        int i = id + 1, l = i & (i - 1);
+        long long sum = 0;
+        for (int j = i - 1; j > l; j &= j - 1) sum += c[j];
+        return c[i] - sum;
+    }
     int kth(long long k) {
         int pos = 0;
         for (int i = __lg(n); ~i; --i) {

@@ -27,6 +27,7 @@ using namespace std;
  */
 template<class T>
 struct LinkCutTree {
+    using Unsigned = make_unsigned_t<conditional_t<is_same_v<T, bool>, unsigned char, T>>;
     struct Node {
         int ch[2], fa, sz;
         bool rev;
@@ -52,16 +53,18 @@ struct LinkCutTree {
     void pull(int x) {
         auto& u = tr[x];
         u.sz = 1;
-        u.sum = u.mx = u.mn = u.xr = u.val;
+        u.mx = u.mn = u.xr = u.val;
+        Unsigned sum = Unsigned(u.val);
         for (int d = 0; d < 2; ++d) {
             int y = u.ch[d];
             if (y == -1) continue;
             u.sz += tr[y].sz;
-            u.sum += tr[y].sum;
+            sum += Unsigned(tr[y].sum);
             u.mx = max(u.mx, tr[y].mx);
             u.mn = min(u.mn, tr[y].mn);
             u.xr ^= tr[y].xr;
         }
+        u.sum = T(sum);
     }
     void apply_rev(int x) {
         if (x == -1) return;
@@ -87,8 +90,13 @@ struct LinkCutTree {
         tr[y].fa = x;
         tr[y].ch[d] = b;
         if (b != -1) tr[b].fa = y;
+        // 旋转后 x 的子树包含原来 y 子树中的全部节点。
+        tr[x].sz = tr[y].sz;
+        tr[x].sum = tr[y].sum;
+        tr[x].mx = tr[y].mx;
+        tr[x].mn = tr[y].mn;
+        tr[x].xr = tr[y].xr;
         pull(y);
-        pull(x);
     }
     void splay(int x) {
         int y = x, top = 0;
@@ -116,7 +124,6 @@ struct LinkCutTree {
         while (x != -1) {
             splay(x);
             tr[x].ch[1] = y;
-            if (y != -1) tr[y].fa = x;
             pull(x);
             y = x;
             x = tr[x].fa;
@@ -207,6 +214,8 @@ struct LinkCutTree {
     }
     int path_kth(int x, int y, int k) {
         split(x, y);
-        return kth(y, k);
+        int u = kth(y, k);
+        splay(u);
+        return u;
     }
 };

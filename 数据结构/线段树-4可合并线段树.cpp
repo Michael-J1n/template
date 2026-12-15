@@ -111,10 +111,12 @@ struct MergeSegTree {
         return merge(x, y, L, R);
     }
     Node query(int u, int l, int r, int ql, int qr) {
-        if (qr < l || r < ql) return E;
+        if (qr < l || r < ql || ql > qr) return E;
         if (!u) return Z;
         if (ql <= l && r <= qr) return tr[u];
         int mid = midpoint(l, r);
+        if (qr <= mid) return query(tr[u].ls, l, mid, ql, qr);
+        if (ql > mid) return query(tr[u].rs, mid + 1, r, ql, qr);
         return merge(query(tr[u].ls, l, mid, ql, qr), query(tr[u].rs, mid + 1, r, ql, qr));
     }
     Node query(int rt, int l, int r) {

@@ -1,169 +1,201 @@
-#include <bits/stdc++.h>
-using namespace std;
+#ifndef NQ_POINT_FRQ_CPP
+#define NQ_POINT_FRQ_CPP
 
-/*
-PointRangeFrq：单点修改 + 区间频率表 / 众数 / 不同值个数，0-based，闭区间 [l,r]。
+#include "value_positions.hpp"
 
-接口：
-1. set(p, v)：a[p] = v。
-2. add(p, v)：a[p] += v。
-3. freq(l, r)：返回区间频率表。
-4. count_eq(l, r, x)：区间内 x 的出现次数。
-5. distinct(l, r)：不同值个数。
-6. mode(l, r)：众数；次数相同时取值最小的那个。
-
-复杂度：
-1. set/add/count_eq：O(logn) 均摊。
-2. freq/distinct/mode：O(logn + 答案不同值个数)。
-*/
-
+// One previous-position minimum per segment. Each reported leaf is the
+// first occurrence of its value in the requested range.
 struct PointRangeFrq {
     using ll = long long;
-    struct Hash {
-        static uint64_t splitmix64(uint64_t x) {
-            x += 0x9e3779b97f4a7c15ull;
-            x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ull;
-            x = (x ^ (x >> 27)) * 0x94d049bb133111ebull;
-            return x ^ (x >> 31);
-        }
-        size_t operator()(ll x) const {
-            static const uint64_t FIXED_RANDOM = chrono::steady_clock::now().time_since_epoch().count();
-            return splitmix64((uint64_t)x + FIXED_RANDOM);
-        }
-    };
-    int n;
-    vector<ll> a;
-    vector<unordered_map<ll, int, Hash>> tr;
-    mutable unordered_map<ll, int, Hash> work;
+    using Hash = nq::Hash64;
+    using Table = std::unordered_map<ll, int, Hash>;
 
-    PointRangeFrq() {}
-    PointRangeFrq(const vector<ll>& nums) {
-        init(nums);
-    }
-    void init(const vector<ll>& nums) {
-        a = nums;
-        n = a.size();
-        tr.assign(n * 4 + 5, {});
-        work.clear();
-        work.max_load_factor(0.7);
-        if (!n) return;
-        build(1, 0, n - 1);
-    }
-    void build(int u, int l, int r) {
-        auto& mp = tr[u];
-        mp.max_load_factor(0.7);
-        if (l == r) {
-            mp.reserve(1);
-            mp[a[l]] = 1;
-            return;
-        }
-        int mid = (l + r) >> 1;
-        build(u << 1, l, mid);
-        build(u << 1 | 1, mid + 1, r);
-        auto& L = tr[u << 1];
-        auto& R = tr[u << 1 | 1];
-        mp.reserve(L.size() + R.size() + 5);
-        if (L.size() >= R.size()) {
-            mp.insert(L.begin(), L.end());
-            for (auto& p : R) mp[p.first] += p.second;
-        } else {
-            mp.insert(R.begin(), R.end());
-            for (auto& p : L) mp[p.first] += p.second;
+    PointRangeFrq() = default;
+    PointRangeFrq(const std::vector<ll>& nums) { init(nums); }
+
+    void init(const std::vector<ll>& nums) {
+        int n = nq::index_size(nums.size());
+        base = 1;
+        while (base < size_t(n)) base <<= 1;
+        previous.assign(2 * base, {});
+        next.assign(n, n);
+        positions.init(nums, [&](int p, int prev) {
+            previous[base + p] = {prev, prev};
+            if (prev != -1) next[prev] = p;
+        });
+        for (size_t i = base - 1; i; --i) {
+            previous[i] = merge(previous[2 * i], previous[2 * i + 1]);
         }
     }
-    void put(unordered_map<ll, int, Hash>& mp, ll x, int v) {
-        auto it = mp.find(x);
-        if (it == mp.end()) {
-            if (v > 0) mp[x] = v;
-            return;
+
+    void set(int p, ll value) {
+        if (p < 0 || p >= positions.size() || positions.at(p) == value) return;
+        auto [old_value, new_value] = positions.set(p, value);
+        if (old_value.prev != -1) {
+            next[old_value.prev] = old_value.next == -1 ? positions.size() : old_value.next;
         }
-        it->second += v;
-        if (it->second == 0) mp.erase(it);
+        if (old_value.next != -1) update_previous(old_value.next, old_value.prev);
+        if (new_value.prev != -1) next[new_value.prev] = p;
+        next[p] = new_value.next == -1 ? positions.size() : new_value.next;
+        update_previous(p, new_value.prev);
+        if (new_value.next != -1) update_previous(new_value.next, p);
     }
-    void add_key(int u, int l, int r, int p, ll x, int v) {
-        put(tr[u], x, v);
-        if (l == r) return;
-        int mid = (l + r) >> 1;
-        if (p <= mid) add_key(u << 1, l, mid, p, x, v);
-        else add_key(u << 1 | 1, mid + 1, r, p, x, v);
+
+    void add(int p, ll delta) {
+        if (p >= 0 && p < positions.size() && delta) set(p, positions.at(p) + delta);
     }
-    void set(int p, ll v) {
-        if (p < 0 || p >= n) return;
-        if (a[p] == v) return;
-        add_key(1, 0, n - 1, p, a[p], -1);
-        a[p] = v;
-        add_key(1, 0, n - 1, p, a[p], 1);
-    }
-    void add(int p, ll v) {
-        if (p < 0 || p >= n || !v) return;
-        set(p, a[p] + v);
-    }
-    void collect_nodes(int u, int l, int r, int ql, int qr, int* nodes, int& cnt) const {
-        if (ql <= l && r <= qr) {
-            nodes[cnt++] = u;
-            return;
-        }
-        int mid = (l + r) >> 1;
-        if (ql <= mid) collect_nodes(u << 1, l, mid, ql, qr, nodes, cnt);
-        if (qr > mid) collect_nodes(u << 1 | 1, mid + 1, r, ql, qr, nodes, cnt);
-    }
+
+    ll at(int p) const { return positions.at(p); }
+
     int count_eq(int l, int r, ll x) const {
-        l = max(l, 0), r = min(r, n - 1);
-        if (l > r) return 0;
-        int nodes[128], cnt = 0, res = 0;
-        collect_nodes(1, 0, n - 1, l, r, nodes, cnt);
-        for (int i = 0; i < cnt; ++i) {
-            auto it = tr[nodes[i]].find(x);
-            if (it != tr[nodes[i]].end()) res += it->second;
+        normalize(l, r);
+        return l <= r ? positions.count_eq(l, r, x) : 0;
+    }
+
+    template<class Emit>
+    void visit_frequencies(int l, int r, Emit emit) const {
+        normalize(l, r);
+        if (l > r) return;
+        auto report = [&](int first) {
+            ll value = at(first);
+            emit(value, frequency_from(first, r, value));
+            return true;
+        };
+        visit(1, 0, base, l, r, report);
+    }
+
+    template<class Emit>
+    void visit_distinct_values(int l, int r, Emit emit) const {
+        normalize(l, r);
+        if (l > r) return;
+        auto report = [&](int p) {
+            emit(at(p));
+            return true;
+        };
+        visit(1, 0, base, l, r, report);
+    }
+
+    // Aggregators can consume individual items when a slice is dense.
+    template<class Emit>
+    void visit_frequency_parts(int l, int r, Emit emit) const {
+        normalize(l, r);
+        if (l > r) return;
+        std::vector<int> first;
+        if (r - l >= 32 && collect_first(l, r, first)) {
+            for (int p : first) {
+                ll value = at(p);
+                emit(value, frequency_from(p, r, value));
+            }
+        } else {
+            for (int p = l; p <= r; ++p) emit(at(p), 1);
         }
-        return res;
     }
-    int reserve_hint(const int* nodes, int cnt, int len) const {
-        long long res = 0;
-        for (int i = 0; i < cnt; ++i) res += tr[nodes[i]].size();
-        return (int)min<long long>(res, len);
-    }
-    void fill_freq(const int* nodes, int cnt, unordered_map<ll, int, Hash>& res) const {
-        for (int i = 0; i < cnt; ++i) {
-            for (auto& [x, c] : tr[nodes[i]]) res[x] += c;
+
+    Table freq(int l, int r) const {
+        Table result;
+        normalize(l, r);
+        if (l > r) return result;
+        int len = r - l + 1;
+        first_positions.clear();
+        if (len > 32 && collect_first(l, r, first_positions)) {
+            result.reserve(first_positions.size());
+            for (int p : first_positions) {
+                ll value = at(p);
+                result.emplace(value, frequency_from(p, r, value));
+            }
+        } else {
+            // At least len/16 distinct keys were found, so scanning costs O(D).
+            result.reserve(len);
+            for (int i = l; i <= r; ++i) ++result[at(i)];
         }
+        return result;
     }
-    unordered_map<ll, int, Hash> freq(int l, int r) const {
-        l = max(l, 0), r = min(r, n - 1);
-        unordered_map<ll, int, Hash> res;
-        if (l > r) return res;
-        int nodes[128], cnt = 0;
-        collect_nodes(1, 0, n - 1, l, r, nodes, cnt);
-        res.max_load_factor(0.7);
-        res.reserve(reserve_hint(nodes, cnt, r - l + 1) + 5);
-        fill_freq(nodes, cnt, res);
-        return res;
-    }
+
     int distinct(int l, int r) const {
-        l = max(l, 0), r = min(r, n - 1);
+        normalize(l, r);
         if (l > r) return 0;
-        int nodes[128], cnt = 0;
-        collect_nodes(1, 0, n - 1, l, r, nodes, cnt);
-        work.clear();
-        work.reserve(reserve_hint(nodes, cnt, r - l + 1) + 5);
-        fill_freq(nodes, cnt, work);
-        return work.size();
+        if (!l && r == positions.size() - 1) return positions.distinct_values();
+        return count_first(1, 0, base, l, r);
     }
-    pair<ll, int> mode_pair(int l, int r) const {
-        l = max(l, 0), r = min(r, n - 1);
-        if (l > r) return {0, 0};
-        int nodes[128], cnt = 0;
-        collect_nodes(1, 0, n - 1, l, r, nodes, cnt);
-        work.clear();
-        work.reserve(reserve_hint(nodes, cnt, r - l + 1) + 5);
-        fill_freq(nodes, cnt, work);
-        pair<ll, int> res = {0, 0};
-        for (auto& [x, c] : work) {
-            if (c > res.second || (c == res.second && x < res.first)) res = {x, c};
+
+    std::pair<ll, int> mode_pair(int l, int r) const {
+        std::pair<ll, int> best{};
+        visit_frequencies(l, r, [&](ll x, int c) {
+            if (c > best.second || (c == best.second && x < best.first)) best = {x, c};
+        });
+        return best;
+    }
+
+    ll mode(int l, int r) const { return mode_pair(l, r).first; }
+
+private:
+    struct Bounds {
+        int min = std::numeric_limits<int>::max();
+        int max = std::numeric_limits<int>::min();
+    };
+
+    nq::ValuePositions<> positions;
+    size_t base = 1;
+    std::vector<Bounds> previous;
+    std::vector<int> next;
+    mutable std::vector<int> first_positions;
+
+    static Bounds merge(Bounds a, Bounds b) {
+        return {std::min(a.min, b.min), std::max(a.max, b.max)};
+    }
+
+    int frequency_from(int first, int r, ll value) const {
+        int second = next[first];
+        if (second > r) return 1;
+        if (next[second] > r) return 2;
+        return positions.count_eq(first, r, value);
+    }
+
+    bool collect_first(int l, int r, std::vector<int>& first) const {
+        size_t limit = std::max(1, (r - l + 1) / 16);
+        auto collect = [&](int p) {
+            first.push_back(p);
+            return first.size() < limit;
+        };
+        return visit(1, 0, base, l, r, collect);
+    }
+
+    void normalize(int& l, int& r) const {
+        l = std::max(l, 0);
+        r = std::min(r, positions.size() - 1);
+    }
+    void update_previous(int p, int prev) {
+        size_t i = base + p;
+        previous[i] = {prev, prev};
+        while (i >>= 1) {
+            auto cur = merge(previous[2 * i], previous[2 * i + 1]);
+            if (previous[i].min == cur.min && previous[i].max == cur.max) break;
+            previous[i] = cur;
         }
-        return res;
     }
-    ll mode(int l, int r) const {
-        return mode_pair(l, r).first;
+
+    template<class Emit>
+    bool visit(size_t node, size_t left, size_t right, int l, int r, Emit& emit) const {
+        if (right <= size_t(l) || left > size_t(r) || previous[node].min >= l) return true;
+        if (previous[node].max < l) {
+            for (size_t p = std::max(left, size_t(l)), end = std::min(right, size_t(r) + 1); p < end; ++p) {
+                if (!emit(int(p))) return false;
+            }
+            return true;
+        }
+        size_t mid = (left + right) / 2;
+        return visit(2 * node, left, mid, l, r, emit) &&
+               visit(2 * node + 1, mid, right, l, r, emit);
+    }
+
+    int count_first(size_t node, size_t left, size_t right, int l, int r) const {
+        if (right <= size_t(l) || left > size_t(r) || previous[node].min >= l) return 0;
+        if (previous[node].max < l) {
+            return int(std::min(right, size_t(r) + 1) - std::max(left, size_t(l)));
+        }
+        size_t mid = (left + right) / 2;
+        return count_first(2 * node, left, mid, l, r) + count_first(2 * node + 1, mid, right, l, r);
     }
 };
+
+#endif

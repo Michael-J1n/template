@@ -8,13 +8,13 @@ using namespace std;
 template<class T>
 struct SegTree {
     struct Node {
-        // sum：区间的最大子段和；lsum / rsum：区间的左端/右端最大子段和
+        // sum：区间和，mx：区间最大子段和；lsum / rsum：区间的左端/右端最大子段和
         T sum, lsum, rsum, mx;
     };
     int n;
     vector<Node> tr;
     SegTree(const vector<T>& a) : n(a.size()) {
-        tr.assign(n * 4 + 5, {0, 0, 0, INT_MIN});
+        tr.resize(2 * bit_ceil(size_t(n)));
         build(1, 0, n - 1, a);
     }
     Node merge(const Node& a, const Node& b) {

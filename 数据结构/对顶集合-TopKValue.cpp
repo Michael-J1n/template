@@ -27,15 +27,13 @@ struct TopKValue {
         while (!out.empty() && in.size() < K) {
             auto it = out.begin();
             int v = *it;
-            out.erase(it);
-            in.insert(v);
+            in.insert(out.extract(it));
             sum += v;
         }
         while (in.size() > K) {
             auto it = prev(in.end());
             int v = *it;
-            in.erase(it);
-            out.insert(v);
+            out.insert(in.extract(it));
             sum -= v;
         }
     }
@@ -47,19 +45,20 @@ struct TopKValue {
     }
     void erase(int x) {
         int v = x * sign;
-        auto it = in.find(v);
-        if (it != in.end()) {
+        if (!out.empty() && v >= *out.begin()) {
+            auto it = out.find(v);
+            if (it == out.end()) return;
+            out.erase(it);
+        } else {
+            auto it = in.find(v);
+            if (it == in.end()) return;
             in.erase(it);
             sum -= v;
-        } else {
-            it = out.find(v);
-            if (it != out.end()) out.erase(it);
-            else return;
         }
         adjust();
     }
     int get_kth() {
-        if (in.size() < K) return -1;
+        if (in.empty() || in.size() < K) return -1;
         return *in.rbegin() * sign;
     }
     long long query() const { return sum * sign; }
@@ -70,8 +69,11 @@ struct TopKValue {
  * 长度为 sz 的滑窗动态求前 k 小/大的值（的和）；sign=1:小, sign=-1:大
  * */
 vector<long long> slideWindow(vector<int>& nums, int sz, int k, int sign) {
-	TopKValue s(k, sign);
-	vector<long long> res;
+    int windows = max(0, int(nums.size()) - sz + 1);
+    if (!k && sz > 0) return vector<long long>(windows);
+    TopKValue s(k, sign);
+    vector<long long> res;
+    res.reserve(windows);
 	for (int i = 0; i < nums.size(); ++i) {
 		int id = i - sz;
 		if (id >= 0) s.erase(nums[id]);

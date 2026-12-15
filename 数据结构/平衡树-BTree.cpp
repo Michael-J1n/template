@@ -409,13 +409,17 @@ struct BTree {
         }
         return 0;
     }
+    int leaf_prefix(int u, int p) const {
+        const auto& node = t[u];
+        return node.num == node.sz ? p : accumulate(node.cnt, node.cnt + p, 0);
+    }
     int lt_cnt(int x) const {
         int u = rt, res = 0;
         while (u) {
             int p = lower_pos_avx2(t[u].key, x);
+            if (t[u].leaf) return res + leaf_prefix(u, p);
             for (int i = 0; i < p; ++i) res += t[u].sub[i] + t[u].cnt[i];
             if (p < t[u].num && t[u].key[p] == x) return res + t[u].sub[p];
-            if (t[u].leaf) return res;
             u = t[u].ch[p];
         }
         return res;
@@ -424,9 +428,12 @@ struct BTree {
         int u = rt, res = 0;
         while (u) {
             int p = lower_pos_avx2(t[u].key, x);
+            if (t[u].leaf) {
+                if (p < t[u].num && t[u].key[p] == x) ++p;
+                return res + leaf_prefix(u, p);
+            }
             for (int i = 0; i < p; ++i) res += t[u].sub[i] + t[u].cnt[i];
             if (p < t[u].num && t[u].key[p] == x) return res + t[u].sub[p] + t[u].cnt[p];
-            if (t[u].leaf) return res;
             u = t[u].ch[p];
         }
         return res;
@@ -439,6 +446,15 @@ struct BTree {
     int kth(int k) const {
         int u = rt;
         while (u) {
+            if (t[u].leaf) {
+                const auto& node = t[u];
+                if (node.num == node.sz) return node.key[k - 1];
+                for (int i = 0; i < node.num; ++i) {
+                    if (k <= node.cnt[i]) return node.key[i];
+                    k -= node.cnt[i];
+                }
+                return 0;
+            }
             bool go = false;
             for (int i = 0; i < t[u].num; ++i) {
                 if (k <= t[u].sub[i]) {
@@ -451,7 +467,6 @@ struct BTree {
                 k -= t[u].cnt[i];
             }
             if (go) continue;
-            if (t[u].leaf) return 0;
             u = t[u].ch[t[u].num];
         }
         return 0;

@@ -16,13 +16,15 @@ using namespace std;
  * range_add(l, r, x)：a[i] += x
  *
  * 复杂度：
- * 单次操作均摊 O(logn)，常数较大
+ * 建树和空间 O(n)，区间加和查询 O(log(n+1))，单次 chmin/chmax 最坏 O(n)。
+ * Q 次混合操作总时间 O(n log(n+1) + Q log²(n+1))。
+ * 不含区间加时总时间 O((n+Q) log(n+1))。
  * 前置条件：构造数组非空；修改与查询区间均位于 [0,n-1] 且非空
  */
 template<class T>
 struct SegBeats {
-    static constexpr T INF = numeric_limits<T>::max() / 2;
-    static constexpr T NINF = numeric_limits<T>::lowest() / 2;
+    static constexpr T INF = numeric_limits<T>::max();
+    static constexpr T NINF = numeric_limits<T>::lowest();
     struct Node {
         T sum, mx, se, mn, se2, add;
         int cmx, cmn;
@@ -80,39 +82,60 @@ struct SegBeats {
         build(u << 1 | 1, mid + 1, r, a);
         pushup(u);
     }
+    static auto arith(T x) {
+        if constexpr (is_integral_v<T>) return make_unsigned_t<common_type_t<T, int>>(x);
+        else return x;
+    }
     void apply_add(int u, int l, int r, T x) {
-        tr[u].sum += (r - l + 1) * x;
-        tr[u].mx += x;
-        tr[u].mn += x;
-        if (tr[u].se != NINF) tr[u].se += x;
-        if (tr[u].se2 != INF) tr[u].se2 += x;
-        tr[u].add += x;
+        Node& a = tr[u];
+        a.sum = static_cast<T>(arith(a.sum) + arith(r - l + 1) * arith(x));
+        auto shift = [x](T v) { return static_cast<T>(arith(v) + arith(x)); };
+        if (a.mn != a.mx) {
+            a.se = shift(a.se);
+            a.se2 = shift(a.se2);
+            a.add = shift(a.add);
+        }
+        a.mx = shift(a.mx);
+        a.mn = shift(a.mn);
     }
     void apply_chmin(int u, T x) {
         if (tr[u].mx <= x) return;
-        tr[u].sum += (x - tr[u].mx) * tr[u].cmx;
+        tr[u].sum = static_cast<T>(arith(tr[u].sum) + (arith(x) - arith(tr[u].mx)) * tr[u].cmx);
         if (tr[u].mn == tr[u].mx) tr[u].mn = x;
         else if (tr[u].se2 == tr[u].mx) tr[u].se2 = x;
         tr[u].mx = x;
     }
     void apply_chmax(int u, T x) {
         if (tr[u].mn >= x) return;
-        tr[u].sum += (x - tr[u].mn) * tr[u].cmn;
+        tr[u].sum = static_cast<T>(arith(tr[u].sum) + (arith(x) - arith(tr[u].mn)) * tr[u].cmn);
         if (tr[u].mx == tr[u].mn) tr[u].mx = x;
         else if (tr[u].se == tr[u].mn) tr[u].se = x;
         tr[u].mn = x;
     }
     void pushdown(int u, int l, int r) {
         int mid = (l + r) >> 1;
-        if (tr[u].add) {
-            apply_add(u << 1, l, mid, tr[u].add);
-            apply_add(u << 1 | 1, mid + 1, r, tr[u].add);
-            tr[u].add = 0;
+        int ls = u << 1, rs = ls | 1;
+        Node& a = tr[u];
+        if (a.mn == a.mx) {
+            int left_len = mid - l + 1, right_len = r - mid;
+            if (tr[ls].mn != a.mn || tr[ls].mx != a.mx)
+                tr[ls] = {static_cast<T>(arith(a.mn) * arith(left_len)), a.mx, NINF, a.mn, INF, 0, left_len, left_len};
+            if (tr[rs].mn != a.mn || tr[rs].mx != a.mx)
+                tr[rs] = {static_cast<T>(arith(a.mn) * arith(right_len)), a.mx, NINF, a.mn, INF, 0, right_len, right_len};
+            return;
         }
-        if (tr[u << 1].mx > tr[u].mx) apply_chmin(u << 1, tr[u].mx);
-        if (tr[u << 1 | 1].mx > tr[u].mx) apply_chmin(u << 1 | 1, tr[u].mx);
-        if (tr[u << 1].mn < tr[u].mn) apply_chmax(u << 1, tr[u].mn);
-        if (tr[u << 1 | 1].mn < tr[u].mn) apply_chmax(u << 1 | 1, tr[u].mn);
+        // 父区间不均匀时，将上下界还原到子节点的旧值域，先裁剪再平移。
+        T mx = static_cast<T>(arith(a.mx) - arith(a.add));
+        T mn = static_cast<T>(arith(a.mn) - arith(a.add));
+        apply_chmin(ls, mx);
+        apply_chmin(rs, mx);
+        apply_chmax(ls, mn);
+        apply_chmax(rs, mn);
+        if (a.add) {
+            apply_add(ls, l, mid, a.add);
+            apply_add(rs, mid + 1, r, a.add);
+            a.add = 0;
+        }
     }
     void range_add(int l, int r, T x) {
         range_add(1, 0, n - 1, l, r, x);
@@ -134,7 +157,7 @@ struct SegBeats {
     }
     void range_chmin(int u, int l, int r, int ql, int qr, T x) {
         if (qr < l || r < ql || tr[u].mx <= x) return;
-        if (ql <= l && r <= qr && tr[u].se < x) {
+        if (ql <= l && r <= qr && (tr[u].se < x || tr[u].mn == tr[u].mx)) {
             apply_chmin(u, x);
             return;
         }
@@ -149,7 +172,7 @@ struct SegBeats {
     }
     void range_chmax(int u, int l, int r, int ql, int qr, T x) {
         if (qr < l || r < ql || tr[u].mn >= x) return;
-        if (ql <= l && r <= qr && tr[u].se2 > x) {
+        if (ql <= l && r <= qr && (tr[u].se2 > x || tr[u].mn == tr[u].mx)) {
             apply_chmax(u, x);
             return;
         }

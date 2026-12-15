@@ -29,13 +29,25 @@ struct WeightedUFS {
     }
     bool unite(int x, int y, double wt) {
         int px = find(x), py = find(y);
-        if (px == py) return abs(w[y] * wt - w[x]) < 1e-9;
-        double d = w[y] * wt / w[x];
-        --cc;
-        if (sz[px] > sz[py]) {
-            swap(px, py);
-            d = 1.0 / d;
+        if (px == py) {
+            double ratio = w[x] / w[y];
+            return ratio == wt || abs(ratio - wt) < 1e-9 * max(abs(ratio), abs(wt));
         }
+        bool reverse = sz[px] > sz[py];
+        double product = w[y] * wt;
+        double d;
+        if (abs(product) >= numeric_limits<double>::min() &&
+            abs(product) <= numeric_limits<double>::max()) {
+            d = reverse ? w[x] / product : product / w[x];
+        } else {
+            // 先合并指数，避免中间乘积的溢出或下溢。
+            int ex, ey, ew;
+            double mx = frexp(w[x], &ex), my = frexp(w[y], &ey), mw = frexp(wt, &ew);
+            int e = ey + ew - ex;
+            d = reverse ? ldexp(mx / (my * mw), -e) : ldexp((my * mw) / mx, e);
+        }
+        --cc;
+        if (reverse) swap(px, py);
         pa[px] = py;
         w[px] = d;
         sz[py] += sz[px];
